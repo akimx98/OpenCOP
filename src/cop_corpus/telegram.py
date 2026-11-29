@@ -93,7 +93,11 @@ ALIASES = {"/search": "/cherche", "/follow": "/suivre", "/topics": "/sujets", "/
 def help_for(user: dict | None) -> str:
     from . import i18n
 
-    return (HELP_EN if i18n.default_for(user) == "en" else HELP_FR).replace("{base}", config.PUBLIC_BASE)
+    en = i18n.default_for(user) == "en"
+    txt = (HELP_EN if en else HELP_FR).replace("{base}", config.PUBLIC_BASE)
+    if not config.SESSION:
+        txt += "\n\n" + i18n.pick("en" if en else "fr", *i18n.TG_PAUSE)
+    return txt
 
 
 def _user_for_chat(conn, chat_id: int) -> dict | None:

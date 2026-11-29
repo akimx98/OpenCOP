@@ -95,6 +95,8 @@ def _safe_url(url: str | None) -> str:
 
 TEMPLATES.filters["safe_url"] = _safe_url
 TEMPLATES.globals["BOT"] = config.TELEGRAM_BOT_NAME
+TEMPLATES.globals["COP_FINIE"] = i18n.COP_FINIE
+TEMPLATES.globals["TG_PAUSE"] = i18n.TG_PAUSE
 DOC_TYPES = ["traite", "decision", "conclusions_sb", "ordre_du_jour", "projet_texte", "ndc", "btr", "soumission", "declaration", "rapport_synthese",
              "loi_ue", "proposition_ue", "conclusions_conseil", "strategie_nationale", "rapport_scientifique",
              "donnees", "compte_rendu", "communique", "analyse", "programme", "note_interne", "autre"]
@@ -142,6 +144,7 @@ def render(request: Request, name: str, **ctx) -> HTMLResponse:
     ctx["DN"] = lambda d, key="nom": (d.get(f"{key}_en") or d.get(key)) if lang == "en" else d.get(key)
     ctx["LEVELS"] = i18n.LEVELS_EN if lang == "en" else search.LEVEL_LABELS
     ctx["base"] = config.PUBLIC_BASE
+    ctx["SESSION"] = config.SESSION   # lu à chaque rendu : hors session, mentions « COP terminée » et « alertes suspendues »
     ctx["path"] = request.url.path
     q_lang = request.query_params.get("lang")
     ctx["url_lang"] = q_lang if q_lang in i18n.LANGS else None   # langue demandée dans l'adresse (versions indexées)

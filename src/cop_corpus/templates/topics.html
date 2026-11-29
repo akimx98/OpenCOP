@@ -20,6 +20,7 @@
 <div class="eyebrow">{{ L('Être alerté', 'Get alerted') }}</div>
 <h1>{{ L('Mes sujets', 'My topics') }}</h1>
 <p>{{ L('Vos sujets guident tout : les alertes, le récapitulatif du matin et du soir, et ce que regarde votre LLM quand vous lui demandez « qu\'est-ce qui a changé sur mes sujets ? » ou « que faire cet après-midi ? ».', 'Your topics drive everything: alerts, the morning and evening digest, and what your LLM looks at when you ask “what changed on my topics?” or “what should I attend this afternoon?”.') }}</p>
+{% if not SESSION %}<p class="small muted">{{ L(*TG_PAUSE) }}</p>{% endif %}
 </section>
 {% if message %}<p class="banner">{{ {'saved': L('Dossiers enregistrés.', 'Negotiation items saved.'), 'added': L('Sujet ajouté.', 'Topic added.'), 'removed': L('Sujet retiré.', 'Topic removed.')}.get(message, '') }}</p>{% endif %}
 

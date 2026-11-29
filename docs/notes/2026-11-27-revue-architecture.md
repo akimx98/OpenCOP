@@ -98,7 +98,7 @@ Tenu à jour à chaque livraison (la tâche programmée « OpenCOP — reprise d
 | 1 — un écrivain par donnée | [2026-11-27-phase1-un-ecrivain](2026-11-27-phase1-un-ecrivain.md) | livré (27/11) |
 | 2 — le site ne calcule plus en fond | [2026-11-27-phase2-site-sans-fond](2026-11-27-phase2-site-sans-fond.md) | livré (27/11) |
 | 3 — schéma unique et code mort | [2026-11-27-phase3-schema-code-mort](2026-11-27-phase3-schema-code-mort.md) | livré (29/11) |
-| 5 — surface (décisions §7 acceptées par Akim le 27/11) | — | à faire |
+| 5 — surface (décisions §7 d'Akim) | [2026-11-29-phase5-hors-session-visible](2026-11-29-phase5-hors-session-visible.md) | livré (29/11) |
 | 4 — accès de surveillance bridé | — | à faire |
 
 ## Phases

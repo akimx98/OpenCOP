@@ -28,6 +28,7 @@
 <div class="eyebrow">{{ L('À propos', 'About') }}</div>
 <h1>{{ L('Comment ça marche', 'How it works') }}</h1>
 <p class="lede">{{ L('OpenCOP collecte les textes de la COP31, les découpe en passages citables, compare leurs versions, et les met à disposition de votre LLM, de votre agenda et de vos alertes. Voici le chemin, sans jargon.', 'OpenCOP collects the COP31 texts, splits them into citable passages, compares their versions, and makes them available to your LLM, your schedule and your alerts. Here is the path, without jargon.') }}</p>
+{% if not SESSION %}<p class="small muted">{{ L(*TG_PAUSE) }}</p>{% endif %}
 
 <figure class="schema" style="margin-left:0;margin-right:0">
 <svg viewBox="0 0 900 380" role="img" aria-label="{{ L('Schéma : sources, traitement par OpenCOP, usages', 'Diagram: sources, processing by OpenCOP, uses') }}">

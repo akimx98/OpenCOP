@@ -34,6 +34,7 @@
 .match{font-size:11.5px;color:var(--l1);font-weight:600}
 </style>
 
+{% if not SESSION %}<p class="banner">{{ L(*COP_FINIE) }}</p>{% endif %}
 <section class="top">
 <div>
 <div class="eyebrow">{{ L('Planifier', 'Plan') }}</div>

@@ -106,7 +106,7 @@
 <div class="steps3">
 <div><b>{{ L('Sur le site', 'On the site') }}</b><p>{{ L('%d questions sans compte, puis %d par jour avec un compte gratuit' % (OFFER.guest, OFFER.account), '%d questions without an account, then %d a day with a free account' % (OFFER.guest, OFFER.account)) }}.{% if demo_on %} <a href="{{ '/ask' if user else '/try?pour=' ~ who }}">{{ L('Commencer', 'Start') }} →</a>{% endif %}</p></div>
 <div><b>{{ L('Avec votre LLM', 'With your LLM') }}</b><p>{{ L('Claude, ChatGPT ou Le Chat, avec le même compte : sans limite, dans votre propre compte.', 'Claude, ChatGPT or Le Chat, with the same account: no limit, in your own account.') }} <a href="/connect">{{ L('Comment', 'How') }} →</a></p></div>
-<div><b>{{ L('Suivre vos dossiers', 'Follow your items') }}</b><p>{{ L('Alertes Telegram à chaque nouveau texte.', 'Telegram alerts for each new text.') }} <a href="/topics">{{ L('Mes sujets', 'My topics') }} →</a></p></div>
+<div><b>{{ L('Suivre vos dossiers', 'Follow your items') }}</b><p>{{ L('Alertes Telegram à chaque nouveau texte.', 'Telegram alerts for each new text.') }} <a href="/topics">{{ L('Mes sujets', 'My topics') }} →</a>{% if not SESSION %}<br><span class="small muted">{{ L(*TG_PAUSE) }}</span>{% endif %}</p></div>
 </div>
 
 <div class="contact-box">

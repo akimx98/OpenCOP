@@ -48,6 +48,7 @@
 
 <div class="card">
 <h2>Telegram</h2>
+{% if not SESSION %}<p class="small muted" style="margin-top:0">{{ L(*TG_PAUSE) }}</p>{% endif %}
 {% if user.telegram_chat_id %}<p style="margin-top:0">✓ {{ L('Relié : vous recevez les alertes et le récapitulatif de 7 h et 19 h.', 'Linked: you get alerts and the 7am and 7pm digest.') }}</p>
 <form method="post"><input type="hidden" name="action" value="telegram_unlink"><button class="secondary">{{ L('Délier Telegram', 'Unlink Telegram') }}</button></form>
 {% else %}<p style="margin-top:0">{{ L('Non relié.', 'Not linked.') }} <a href="/topics#telegram">{{ L('Relier Telegram', 'Link Telegram') }}</a></p>{% endif %}

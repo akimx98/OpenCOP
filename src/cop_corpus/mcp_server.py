@@ -21,7 +21,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 
-from . import alerts, auth, config, data, db, diff, ingest, search
+from . import alerts, auth, config, data, db, diff, i18n, ingest, search
 
 # Règles : une seule source, clients/rules.md, recopiée dans le skill cop31-protocol et les consignes à coller par
 # scripts/sync_clients.py (un test vérifie que les copies sont à jour). Version des copies : plugin.json.
@@ -431,6 +431,14 @@ def glossaire(terme: str | None = None) -> dict[str, Any]:
     return {"resultats": found} if found else {"erreur": f"not in the glossary: {terme}", "conseil": "use rechercher"}
 
 
+def _note_fin(out: dict[str, Any]) -> dict[str, Any]:
+    """Hors session : la COP est terminée, dit dans `note` (les LLM clients le relaient) ; données inchangées."""
+    if not config.SESSION and isinstance(out, dict):
+        old = out.get("note")
+        out["note"] = i18n.COP_FINIE[1] + (f" {old}" if old else "")
+    return out
+
+
 @_tool(READ)
 def programme(sujet: str | None = None, jour: str | None = None, types: list[str] | None = None,
               limite: int = 40, mes_sujets: bool = False, pavillons: bool = True,
@@ -482,7 +490,7 @@ def programme(sujet: str | None = None, jour: str | None = None, types: list[str
         out = {"jour": agenda.iso_day(day) if day else None, "par_sujet": blocs}
         ref = agenda.query(conn, jour=jour, limit=0)
         out.update({k: ref[k] for k in ("negociations_du_jour", "a_verifier", "sources") if k in ref})
-        return out
+        return _note_fin(out)
     out: dict[str, Any] = agenda.query(conn, jour=jour, sujet=sujet, types=types, limit=lim)
     if pavillons:
         out["pavillons"] = pav.for_programme(conn, sujet, jour, limit=min(lim, 30))
@@ -492,7 +500,7 @@ def programme(sujet: str | None = None, jour: str | None = None, types: list[str
         out["passages"] = search.search(conn, sujet, {"doc_types": ["programme", "ordre_du_jour"]}, user, limit=5)
     if not out["evenements"] and not out["total"] and not (out.get("pavillons") or {}).get("evenements"):
         out["note"] = "No event found for this day and topic in the collected programme."
-    return out
+    return _note_fin(out)
 
 
 @_tool(READ)
@@ -510,12 +518,12 @@ def pavillons(sujet: str | None = None, pavillon: str | None = None, jour: str |
 
     conn = db.get()
     if evenement:
-        return pav.event(conn, evenement)
+        return _note_fin(pav.event(conn, evenement))
     if couverture:
-        return pav.coverage(conn)
-    return pav.query(conn, sujet=sujet, pavillon=pavillon, jour=jour, zone=zone,
-                     mode=mode if mode in ("hybride", "mots", "sens") else "hybride",
-                     limite=max(1, min(limite, 300)))
+        return _note_fin(pav.coverage(conn))
+    return _note_fin(pav.query(conn, sujet=sujet, pavillon=pavillon, jour=jour, zone=zone,
+                               mode=mode if mode in ("hybride", "mots", "sens") else "hybride",
+                               limite=max(1, min(limite, 300))))
 
 
 @_tool(READ)

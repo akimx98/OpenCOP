@@ -19,6 +19,15 @@ def pick(lang: str, fr: str, en: str) -> str:
     return en if lang == "en" else fr
 
 
+# Textes visibles hors session (COP_SESSION=0), définis une fois : (français, anglais).
+COP_FINIE = ("La COP31 (Antalya, 9–20 novembre 2026) est terminée. Ce programme reste consultable pour mémoire.",
+             "COP31 (Antalya, 9–20 November 2026) has ended. This programme is kept for reference.")
+TG_PAUSE = ("Les alertes Telegram sont suspendues entre deux sessions de négociation. Les nouveautés de vos sujets "
+            "restent sur « Mes sujets » et par le connecteur.",
+            "Telegram alerts are paused between negotiation sessions. New items on your topics stay on My topics "
+            "and through the connector.")
+
+
 LEVELS_EN = {
     "1": "adopted text (legally binding)",
     "2": "official document, not adopted",

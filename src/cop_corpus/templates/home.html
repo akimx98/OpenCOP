@@ -85,7 +85,7 @@
 <ol class="checklist">
 <li class="{{ 'done' if steps.llm }}"><span class="dot">{{ '✓' if steps.llm else '1' }}</span><span class="what"><b>{{ L('Connecter mon LLM', 'Connect my LLM') }}</b><span>{{ L('Claude, ChatGPT ou Le Chat interrogent le corpus et citent le passage exact.', 'Claude, ChatGPT or Le Chat query the corpus and quote the exact passage.') }}</span></span>{% if not steps.llm %}<a class="btn" href="/connect">{{ L('Connecter', 'Connect') }}</a>{% endif %}</li>
 <li class="{{ 'done' if steps.topics }}"><span class="dot">{{ '✓' if steps.topics else '2' }}</span><span class="what"><b>{{ L('Choisir mes sujets', 'Choose my topics') }}</b><span>{{ L('Les dossiers de négociation et mots-clés qui vous intéressent : ils guident les alertes et votre LLM.', 'The negotiation items and keywords you care about: they drive your alerts and your LLM.') }}</span></span><a class="btn {{ 'secondary' if steps.topics }}" href="/topics">{{ L('Gérer', 'Manage') if steps.topics else L('Choisir', 'Choose') }}</a></li>
-<li class="{{ 'done' if steps.telegram }}"><span class="dot">{{ '✓' if steps.telegram else '3' }}</span><span class="what"><b>{{ L('Alertes sur Telegram', 'Alerts on Telegram') }} <span class="pill">{{ L('facultatif', 'optional') }}</span></b><span>{{ L('Une alerte à chaque nouveau texte, un récapitulatif à 7 h et 19 h.', 'An alert for each new text, a digest at 7am and 7pm.') }}</span></span>{% if not steps.telegram %}<a class="btn secondary" href="/topics#telegram">{{ L('Relier', 'Link') }}</a>{% endif %}</li>
+<li class="{{ 'done' if steps.telegram }}"><span class="dot">{{ '✓' if steps.telegram else '3' }}</span><span class="what"><b>{{ L('Alertes sur Telegram', 'Alerts on Telegram') }} <span class="pill">{{ L('facultatif', 'optional') }}</span></b><span>{{ L('Une alerte à chaque nouveau texte, un récapitulatif à 7 h et 19 h.', 'An alert for each new text, a digest at 7am and 7pm.') }}</span>{% if not SESSION %}<span>{{ L(*TG_PAUSE) }}</span>{% endif %}</span>{% if not steps.telegram %}<a class="btn secondary" href="/topics#telegram">{{ L('Relier', 'Link') }}</a>{% endif %}</li>
 </ol>
 </div>
 {% else %}
@@ -116,6 +116,7 @@
 <span class="go">{{ L('Planifier ma journée', 'Plan my day') }} →</span></a>
 <a href="/topics"><span class="k">{{ L('Être alerté', 'Get alerted') }}</span><b>{{ L('Suivre ses dossiers de près', 'Follow your negotiations closely') }}</b>
 <p>{{ L('Une alerte à chaque nouveau texte et à son adoption, un récapitulatif matin et soir.', 'An alert for each new text and its adoption, a morning and evening digest.') }}</p>
+{% if not SESSION %}<p class="small muted">{{ L(*TG_PAUSE) }}</p>{% endif %}
 <span class="go">{{ L('Mes sujets', 'My topics') }} →</span></a>
 </div>
 {% if not user %}{% include "_pitch.html" %}{% endif %}
