@@ -1622,6 +1622,7 @@ NOT_INDEXED = {
     "/healthz/report": "rapport de santé protégé par un jeton (surveillance à distance)",
     "/robots.txt": "fichier pour robots",
     "/sitemap.xml": "fichier pour robots",
+    "/favicon.ico": "icône à l'adresse fixe que certains moteurs (Bing) cherchent sans lire la page",
     "/llms.txt": "fichier pour LLM (lié depuis nulle part : convention d'adresse fixe)",
     "/questions": "ancienne adresse (redirection)",
     "/essayer": "ancienne adresse (redirection)",
@@ -1636,6 +1637,12 @@ NOT_INDEXED = {
     "/textes": "ancienne adresse (redirection)",
     "/dossiers/{slug}": "ancienne adresse (redirection)",
 }
+
+
+def favicon(request: Request):
+    """Icône à l'adresse fixe /favicon.ico (16, 32, 48 px, tirée de static/icone-48.png)."""
+    return FileResponse(STATIC_DIR / "favicon.ico", media_type="image/x-icon",
+                        headers={"Cache-Control": "public, max-age=604800"})
 
 
 def robots(request: Request):
@@ -1852,6 +1859,7 @@ routes = [
     Route("/healthz/report", health_report),
     Route("/robots.txt", robots),
     Route("/sitemap.xml", sitemap),
+    Route("/favicon.ico", favicon),
     Route("/llms.txt", llms),
     # anciennes adresses (liens dans les alertes, favoris)
     Route("/compte", account_redirect),

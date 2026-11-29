@@ -138,6 +138,8 @@ def test_icone_en_fichiers(env):
     for href in liens:
         r = _client().get(href)
         assert r.status_code == 200 and len(r.content) > 100, href
+    ico = _client().get("/favicon.ico")                       # adresse fixe cherchée par Bing
+    assert ico.status_code == 200 and ico.content[:4] == b"\x00\x00\x01\x00"
 
 
 def test_documents_une_seule_version(env):
