@@ -207,7 +207,7 @@ details.trace ol{margin:6px 0 0;padding-left:20px}
 {% if quota.unlimited %}<span class="left">{{ L('Admin : questions illimitées', 'Admin: unlimited questions') }}</span>{% elif user %}<span class="left" id="left" data-fr="questions restantes aujourd'hui" data-en="questions left today">{{ quota.remaining }} {{ L('questions restantes aujourd\'hui', 'questions left today') }}</span>
 {% if ask_mode %}<a href="/connect" class="more">{{ L('Sans limite, dans votre propre compte : connectez votre LLM', 'No limit, in your own account: connect your LLM') }} →</a>{% endif %}
 {% else %}<span class="left" id="left" data-fr="questions sans compte restantes" data-en="questions left without an account">{{ quota.remaining }} {{ L('questions sans compte restantes', 'questions left without an account') }}</span>
-{% if open_signup and quota.reason != 'disabled' %}<a href="#" class="more" data-auth="signup">{{ L('Compte gratuit : %d questions par jour' % OFFER.account, 'Free account: %d questions a day' % OFFER.account) }}{% if OFFER.boost %} {{ L('jusqu\'au ' ~ OFFER.until_fr, 'until ' ~ OFFER.until_en) }}{% endif %} →</a>{% endif %}{% endif %}
+{% if open_signup and quota.reason != 'disabled' %}<a href="#" class="more" data-auth="signup">{{ L('Compte gratuit : %d questions par jour' % OFFER.account, 'Free account: %d questions a day' % OFFER.account) }} →</a>{% endif %}{% endif %}
 </div>
 
 <div id="intro" {% if shared or turns %}hidden{% endif %}>
@@ -239,7 +239,7 @@ details.trace ol{margin:6px 0 0;padding-left:20px}
 <span class="k">{{ L('Ici, dans le navigateur', 'Here, in your browser') }}</span>
 <b>{{ L('Poser vos questions sur ce site', 'Ask your questions on this site') }}</b>
 <p>{{ L('Rien à installer : l\'IA du site répond, avec les sources.', 'Nothing to install: the site\'s AI answers, with sources.') }}
-<strong>{{ L('%d questions par jour' % OFFER.account, '%d questions a day' % OFFER.account) }}{% if OFFER.boost %} {{ L('jusqu\'au ' ~ OFFER.until_fr, 'until ' ~ OFFER.until_en) }}{% endif %}.</strong></p>
+<strong>{{ L('%d questions par jour' % OFFER.account, '%d questions a day' % OFFER.account) }}.</strong></p>
 <div class="row"><button type="button" data-auth="signup">{{ L('Créer mon compte gratuit', 'Create my free account') }}</button>
 <a href="#" data-auth="signin">{{ L('Déjà inscrit ? Se connecter', 'Already registered? Sign in') }}</a></div>
 </div>

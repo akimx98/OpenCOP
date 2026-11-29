@@ -61,7 +61,7 @@
 {% else %}<a class="btn secondary" href="/plan">{{ L('Planifier ma journée', 'Plan my day') }}</a>{% endif %}
 <a class="btn secondary" href="/topics">{{ L('Mes sujets', 'My topics') }}</a>
 </div>
-{% if demo_on %}<p class="fine" style="margin-top:8px">{{ L('Ici : %d questions par jour' % OFFER.account, 'Here: %d questions a day' % OFFER.account) }}{% if OFFER.boost %} {{ L('jusqu\'au ' ~ OFFER.until_fr, 'until ' ~ OFFER.until_en) }}{% endif %}. {{ L('Avec votre propre LLM : sans limite, dans votre propre compte.', 'With your own LLM: no limit, in your own account.') }} <a href="/connect">{{ L('Connecter', 'Connect') }} →</a></p>{% endif %}
+{% if demo_on %}<p class="fine" style="margin-top:8px">{{ L('Ici : %d questions par jour' % OFFER.account, 'Here: %d questions a day' % OFFER.account) }}. {{ L('Avec votre propre LLM : sans limite, dans votre propre compte.', 'With your own LLM: no limit, in your own account.') }} <a href="/connect">{{ L('Connecter', 'Connect') }} →</a></p>{% endif %}
 {% else %}
 <h1>{{ L('Les négociations climat, sourcées à la ligne près', 'Climate negotiations, sourced line by line') }}</h1>
 <p class="sub">{{ L('Posez vos questions comme à ChatGPT : chaque réponse cite le passage exact du dernier texte, avec le lien pour vérifier en un clic.',
@@ -72,7 +72,7 @@
 {% else %}<a class="btn" href="/connect">{{ L('Connecter l\'outil à votre LLM', 'Connect the tool to your LLM') }}</a>
 <button type="button" class="btn secondary" data-auth="signin">{{ L('Se connecter', 'Sign in') }}</button>{% endif %}
 </div>
-{% if demo_on %}<p class="fine" style="margin-top:8px">{{ L('%d questions sans compte. Compte gratuit : %d par jour' % (OFFER.guest, OFFER.account), '%d questions without an account. Free account: %d a day' % (OFFER.guest, OFFER.account)) }}{% if OFFER.boost %} {{ L('jusqu\'au ' ~ OFFER.until_fr, 'until ' ~ OFFER.until_en) }}{% endif %}. {% if open_signup %}<a href="#" data-auth="signup">{{ L('Créer un compte', 'Create an account') }}</a> · {% endif %}<a href="#" data-auth="signin">{{ L('Se connecter', 'Sign in') }}</a></p>{% endif %}
+{% if demo_on %}<p class="fine" style="margin-top:8px">{{ L('%d questions sans compte. Compte gratuit : %d par jour' % (OFFER.guest, OFFER.account), '%d questions without an account. Free account: %d a day' % (OFFER.guest, OFFER.account)) }}. {% if open_signup %}<a href="#" data-auth="signup">{{ L('Créer un compte', 'Create an account') }}</a> · {% endif %}<a href="#" data-auth="signin">{{ L('Se connecter', 'Sign in') }}</a></p>{% endif %}
 {% endif %}
 <p class="fine">{{ L('Gratuit, open source, sans lien avec la CCNUCC.', 'Free, open source, not affiliated with the UNFCCC.') }}
 {% if stats and stats.documents %}{{ '{:,}'.format(stats.documents).replace(',', ' ') }} {{ L('documents suivis', 'documents tracked') }} ·{% endif %}

@@ -1,6 +1,6 @@
 # 2026-11-27 — Phase 3 : un seul point de migration du schéma, code mort retiré
 
-*Taille : M (base, déploiement) · Statut : validé (à coder après la phase 2) · Programme :
+*Taille : M (base, déploiement) · Statut : livré (29/11 : a 32cc837, b) · Programme :
 [revue d'architecture](2026-11-27-revue-architecture.md)*
 *Fichiers concernés : `db.py`, `cli.py`, `scripts/ship.sh`, tous les modules à `ensure_schema` (live, usage,
 soumissions, agenda, pavillons, groupes, demo, doublons, monitor, positions), `briefs.py` (retiré),
@@ -96,15 +96,25 @@ recalculée par le relecteur sur HEAD : identique. Neutralité sur une base « d
 Acceptés : le mode WAL n'est plus réaffirmé à chaque connexion (persistant dans le fichier) ; absence de routage du
 conteneur jetable à confirmer au premier déploiement.
 
+Lot (a) en production (32cc837, 29/11) : `cop migrate` « migrée (0 → 2) » par `ship.sh`, puis
+`cop migrate --check` → « à jour (2) » ; aucune ligne « migration au démarrage » ; `/healthz/deep` 200.
+
+Lot (b), tour 1 (`reviewer`, 29/11) : **non bloquant**, critères 6–11 remplis (cumul (a) −80 + (b) −555 = −635
+lignes). Corrigés : imports et f-string inutiles (demo, watchdog, enb, data, soumissions), docstring de
+`llm.spent`. Mesures en production avant retrait : `sub_comparisons` vide, 30 analyses et 161 positions écrites
+du 17/11 (gardées, lues par les outils), 357 briefs (table gardée, orpheline), `field_notes` vide ; aucune des
+variables retirées n'était dans `deploy/.env`.
+
 Étape 0 (mesures en production, lecture seule, 27/11 et 29/11) : schéma de production = base neuve, à l'ordre des
 colonnes de `users` près (sans effet) ; drapeaux `auth_backfill_v1`, `migration_ace`, `positions_par_section_v1`
 posés ; `schema_version` absente.
 
 ## Suites
 
-(à la livraison)
+Aucune. Tables orphelines gardées (`briefs`, `field_notes`) : un éventuel `DROP` se décidera à part
+(`field_notes` : décision d'Akim).
 
 ## Promotion (à la livraison)
 
-- [ ] PITFALLS : `executescript` valide tout seul ; migrations additives, légères, rejouables ; DDL seulement dans `db.py`
-- [ ] architecture.md ; statut ici, dans l'index et dans « Avancement » de la revue
+- [x] PITFALLS : `executescript` valide tout seul ; migrations additives, légères, rejouables ; DDL seulement dans `db.py`
+- [x] architecture.md ; statut ici, dans l'index et dans « Avancement » de la revue

@@ -38,7 +38,7 @@ cop search "transitioning away from fossil fuels" --level 1
 cop stats ; cop sources ; cop log --outcome antibot
 cop user-add prenom.nom@exemple.org --name "Prénom Nom"   # lien 24 h (choix du mot de passe) + adresse MCP
 cop user-link prenom.nom@exemple.org                        # mot de passe oublié : nouveau lien 24 h
-cop soumissions etat|index|telecharger|analyser|comparer|appels|appel|rattacher|dossiers   # soumissions CCNUCC
+cop soumissions etat|index|telecharger|appels|appel|rattacher|dossiers   # soumissions CCNUCC
 cop groupes --sync ; cop groupes --groupe LDC ; cop groupes --partie China                 # groupes de négociation
 cop pavillons-sync ; cop pavillons --sujet "rainforest, Amazon"                           # programmes des pavillons
 cop programme --jour demain --sujet "water, indigenous"         # où aller (side events, réunions officielles)

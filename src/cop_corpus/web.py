@@ -152,7 +152,7 @@ def render(request: Request, name: str, **ctx) -> HTMLResponse:
     ctx["PROFILES"] = usage.PROFILES
     ctx["PASSWORD_MIN"] = auth.PASSWORD_MIN
     from . import demo as _demo
-    ctx["OFFER"] = _demo.offer()   # questions sur le site : invités, comptes gratuits, date de fin de l'offre
+    ctx["OFFER"] = _demo.offer()   # questions sur le site : invités, comptes gratuits
     if not ctx["user"] and "open_signup" not in ctx:
         try:
             o = auth.open_signup_settings(db.get())
@@ -1237,8 +1237,6 @@ def demo_refusals() -> dict[str, tuple[str, str]]:
     from . import demo
 
     o = demo.offer()
-    after_fr = (f" Après le {o['until_fr']}, la limite repasse à {o['after']} questions par jour." if o["boost"] else "")
-    after_en = (f" After {o['until_en']}, the limit goes back to {o['after']} questions a day." if o["boost"] else "")
     return {
         "disabled": ("La démo est momentanément indisponible.", "The demo is temporarily unavailable."),
         "budget": ("Les questions sans compte ont atteint leur plafond du jour.",
@@ -1248,9 +1246,8 @@ def demo_refusals() -> dict[str, tuple[str, str]]:
         "ip": ("Les questions d'essai sans compte sont épuisées pour aujourd'hui sur ce réseau (souvent partagé).",
                "Trial questions without an account are used up for today on this network (often shared)."),
         "account": ("Vous avez atteint votre limite de questions du jour sur le site ; elle se renouvelle à minuit "
-                    "(heure d'Antalya)." + after_fr,
-                    "You have reached today's question limit on the site; it renews at midnight (Antalya time)."
-                    + after_en),
+                    "(heure d'Antalya).",
+                    "You have reached today's question limit on the site; it renews at midnight (Antalya time)."),
         "budget-account": ("Les questions sur le site ont atteint leur plafond du jour ; il se renouvelle à minuit "
                            "(heure d'Antalya).",
                            "Questions on the site have reached today's limit; it renews at midnight (Antalya time)."),
@@ -1484,7 +1481,6 @@ async def demo_ask(request: Request):
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-AUDIENCES = ("delegations", "presse", "militants")
 AUDIENCE_SLUGS = {"delegations": "delegations", "press": "presse", "presse": "presse", "activists": "militants",
                   "militants": "militants"}
 

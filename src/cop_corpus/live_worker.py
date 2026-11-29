@@ -6,8 +6,7 @@ Toutes les 10 min : comptes Bluesky suivis, extraction des positions (sources pu
 Toutes les 6 h : programme (planner des side events et réunions officielles).
 Toutes les heures : relevé SEORS par requête ordinaire (bloqué tant que la CCNUCC n'autorise pas l'adresse du serveur).
 Toutes les heures : état des dossiers et positions « Who wants what » de Carbon Brief.
-7 h et 19 h (heure d'Antalya) : briefs des dossiers où il s'est passé quelque chose.
-Hors session (config.SESSION=0) : périodes de OFF, ni SEORS, ni briefs, ni message Telegram.
+Hors session (config.SESSION=0) : périodes de OFF, ni SEORS, ni message Telegram.
 """
 
 from __future__ import annotations
@@ -15,12 +14,12 @@ from __future__ import annotations
 import time
 import traceback
 
-from . import agenda, briefs, config, db, fetch, live, llm, positions, telegram
+from . import agenda, config, db, fetch, live, llm, positions, telegram
 
-EVERY = {"seors": 3600, "texts": 300, "social": 600, "positions": 600, "reference": 3600, "agenda": 21600, "pavillons": 21600, "soumissions": 600, "groupes": 86400}
+EVERY = {"seors": 3600, "texts": 300, "social": 600, "positions": 600, "reference": 3600, "agenda": 21600, "pavillons": 21600, "groupes": 86400}
 # Hors session (config.SESSION=0) : la COP est close, peu de nouveautés ; None = jamais (SEORS, bloqué par l'anti-bot).
 OFF = {"seors": None, "texts": 86400, "social": 21600, "positions": 21600, "reference": 86400, "agenda": 86400,
-       "pavillons": 86400, "soumissions": 600, "groupes": 7 * 86400}
+       "pavillons": 86400, "groupes": 7 * 86400}
 
 
 def periods() -> dict[str, int | None]:
@@ -94,19 +93,6 @@ def tick(conn, client: fetch.Client, last: dict[str, float], now: float | None =
         from . import groupes
 
         groupes.log(str(groupes.sync(conn, client)))
-    if due("soumissions") and llm.enabled() and config.SUB and config.SUB_AUTO_ANALYSE:
-        from . import soumissions
-
-        try:
-            n = soumissions.analyse_tick(conn)
-            if n:
-                live.log(f"soumissions : {n} analysées")
-        except llm.BudgetExceeded as exc:
-            live.log(str(exc))
-    if config.BRIEFS and config.SESSION and llm.enabled():
-        n = briefs.run_slot(conn, telegram.send)
-        if n:
-            live.log(f"briefs : {n} dossiers")
 
 
 def run_forever(stop=None, interval: int = 60) -> None:

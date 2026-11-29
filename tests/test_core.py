@@ -236,12 +236,12 @@ def test_mail_deposit_and_newsletter(env, monkeypatch):
     assert ("Read", "https://enb.iisd.org/cop31") in mailin.links(mailin.load(row["path"]))
 
 
-def test_live_texts_notes_and_positions(env, monkeypatch):
-    """Index Carbon Brief → textes annoncés ; dépôt manuel rattaché ; note interne ; citation inventée rejetée."""
+def test_live_texts_and_positions(env, monkeypatch):
+    """Index Carbon Brief → textes annoncés ; dépôt manuel rattaché ; citation inventée rejetée."""
     import csv
     import io
 
-    from cop_corpus import auth, ingest, live, llm, positions
+    from cop_corpus import ingest, live, positions
 
     conn = env
     rows = [["Body", "Agenda item", "Symbol", "Title", "Document type", "Date", "Time", "PDF link", "Topic", "Pages",
@@ -257,15 +257,6 @@ def test_live_texts_notes_and_positions(env, monkeypatch):
     # Dépôt manuel par un collègue (fichier téléchargé dans son navigateur) : rattaché par le nom de fichier.
     ingest.ingest_bytes(conn, ("Draft text [option 1] [option 2] " * 40).encode(), url=None, filename="cma8_gga_v2.txt")
     assert live.link_existing(conn) == 1
-    # Note de terrain : restreinte, rattachée par l'alias, jamais envoyée au modèle.
-    uid, _ = auth.create_user(conn, "n@x.fr", "N")
-    user = auth.by_id(conn, uid)
-    calls = []
-    monkeypatch.setattr(llm, "json_call", lambda *a, **k: calls.append(k) or {"positions": []})
-    _nid, slug = live.add_note(conn, user, "GGA l'AGN demande des indicateurs de moyens de mise en œuvre")
-    assert slug == "adaptation" and not calls
-    doc = conn.execute("SELECT access FROM documents WHERE source_id='note-terrain'").fetchone()
-    assert doc["access"] == "restreint"
     # Citation absente de la source : position rejetée ; citation exacte : gardée.
     src = "The LMDC rejected any new mitigation targets, calling them a red line for developing countries."
     kept = positions._store(conn, [
@@ -730,12 +721,31 @@ def test_soumissions_normalisation():
     assert " " not in sm.download_url("/submissions/Archive/a b.pdf").split("?", 1)[1]
 
 
-def test_soumissions_harvest_analyse_compare(env, monkeypatch):
-    """Index de l'API → documents niveau 2/5 ; analyse : citation inventée rejetée, positions alimentées ;
-    comparaison par noms de Parties dans leur appel commun, verdict calculé par les règles."""
+def _analyse_en_base(conn, doc_id: int, points: list[dict]) -> None:
+    """Analyse d'une soumission telle que le serveur les rangeait jusqu'au 17/11/2026 (lue, plus produite)."""
     import json
 
-    from cop_corpus import fetch, llm, soumissions as sm
+    from cop_corpus import soumissions as sm
+
+    conn.execute("INSERT INTO sub_analysis(doc_id,summary,summary_en,matters,rejected,model,prompt,at) "
+                 "VALUES(?,?,?,?,?,?,?,?)", (doc_id, "r", "s", json.dumps(points), 1, "gpt-5.4-mini",
+                                             sm.PROMPT_VERSION, "2026-11-10T00:00:00Z"))
+    conn.commit()
+
+
+def _point(dossier: str, citation: str, force: int = 3) -> dict:
+    from cop_corpus import soumissions as sm
+
+    return {"point": "p", "position": "p", "force": force, "force_libelle": sm.STRENGTH[force], "verbe": "v",
+            "attitude": "soutient", "dossier": dossier, "citation": citation}
+
+
+def test_soumissions_harvest_cache_compare(env, monkeypatch):
+    """Index de l'API → documents niveau 2/5 ; analyse en base lue telle quelle ; comparaison par noms de Parties
+    dans leur appel commun, qualifiée par le client, verdict calculé par les règles et lu dans le cache."""
+    import json
+
+    from cop_corpus import fetch, soumissions as sm
 
     conn = env
     calls = [{"Id": 10, "Title": "Views on GGA indicators", "Issue": "GGA", "SessionName": "SB 64", "Mandate": "N/A",
@@ -783,43 +793,33 @@ def test_soumissions_harvest_analyse_compare(env, monkeypatch):
     assert eu["level"] == "2" and eu["doc_type"] == "soumission" and eu["session"] == "SB64"
     assert eu["published"] == "2026-04-02" and "European Union" in eu["title"] and eu["symbol"] == "UNFCCC-SUB/1"
 
-    def fake_llm(conn_, **k):
-        if k["purpose"] == "soumission-analyse":
-            eu_doc = "European Union" in k["user"]
-            return {"summary": "r", "summary_en": "s", "matters": [
-                {"matter": "headline indicators", "position": "p", "strength": 4, "verb": "urges",
-                 "stance": "soutient", "dossier": "adaptation",
-                 "quote": "urges Parties to adopt a limited set of headline indicators" if eu_doc
-                 else "cannot accept headline indicators that burden developing countries"},
-                {"matter": "invented", "position": "p", "strength": 3, "verb": "x", "stance": "soutient",
-                 "dossier": "adaptation", "quote": "this sentence is not in the document at all"}]}
-        return {"points": [
-            {"point": "headline indicators", "a_position": "a", "b_position": "b", "a_force": 4, "b_force": 4,
-             "relation": "conflit", "explication": "e"},
-            {"point": "MoI indicators", "a_position": "a", "b_position": "b", "a_force": 3, "b_force": 4,
-             "relation": "partiel", "explication": "e"},
-            {"point": "finance", "a_position": "", "b_position": "b", "a_force": 0, "b_force": 4,
-             "relation": "un_seul", "explication": "e"}]}
-
-    monkeypatch.setenv("OPENAI_API_KEY", "test")
-    monkeypatch.setattr(llm, "json_call", fake_llm)
-    a = sm.analyze(conn, eu["id"])
+    # Analyse rangée en base (plus produite par le serveur) : lue telle quelle, avec le libellé de force.
+    _analyse_en_base(conn, eu["id"], [_point("adaptation", "urges Parties to adopt a limited set of headline "
+                                                           "indicators", force=4)])
+    a = sm.analysis(conn, eu["id"])
     assert len(a["points"]) == 1 and a["points_rejetes"] == 1 and a["points"][0]["force_libelle"] == "exige"
-    pos = conn.execute("SELECT * FROM positions WHERE source_kind='soumission'").fetchall()
-    assert len(pos) == 1 and pos[0]["actor"] == "EU" and pos[0]["said_on"] == "2026-04-02"
 
-    da, db_, common = sm.resolve_pair(conn, "European Union", "LMDC")  # co-auteur trouvé via Description
-    assert common == 10 and da == eu["id"]
-    out = sm.compare(conn, da, db_)
+    info = sm.resolve_pair_info(conn, "European Union", "LMDC")  # co-auteur trouvé via Description
+    da, db_ = info["doc_a"], info["doc_b"]
+    assert info["appel"] == 10 and da == eu["id"]
+    out = sm.score_client(conn, da, db_, [
+        {"point": "headline indicators", "a_position": "a", "b_position": "b", "a_force": 4, "b_force": 4,
+         "relation": "conflit", "a_citation": "urges Parties to adopt a limited set of headline indicators",
+         "b_citation": "cannot accept headline indicators that burden developing countries"},
+        {"point": "MoI indicators", "a_position": "a", "b_position": "b", "a_force": 3, "b_force": 4,
+         "relation": "partiel", "a_citation": "supports means of implementation indicators that are qualitative",
+         "b_citation": "demand quantified finance indicators for developed countries"},
+        {"point": "finance", "a_position": "", "b_position": "b", "a_force": 0, "b_force": 4, "relation": "un_seul",
+         "b_citation": "demand quantified finance indicators for developed countries"}])
     # 2 points centraux : 1 conflit, 0 % d'accord → non alignées ; le point d'un seul côté ne compte pas.
     assert out["indication"] == "non_aligne" and out["decompte"]["un_seul_cote"] == 1
     assert out["points"][0]["relation"] == "conflit"
     # Ordre inversé : même verdict (cache), positions échangées.
-    rev = sm.compare(conn, db_, da)
+    rev = sm.cached_comparison(conn, db_, da)
     assert rev["indication"] == "non_aligne" and rev["a"]["doc_id"] == db_
     assert conn.execute("SELECT COUNT(*) FROM sub_comparisons").fetchone()[0] == 1
     st = sm.stats(conn)
-    assert st["indexees"] == 2 and st["analysees"] == 2 and st["comparaisons"] == 1
+    assert st["indexees"] == 2 and st["analysees"] == 1 and st["comparaisons"] == 1
 
 
 def test_actor_resolver_aliases():
@@ -836,12 +836,12 @@ def test_actor_resolver_aliases():
     assert n("Climate Action Network (CAN)") == "Climate Action Network"
 
 
-def test_soumissions_exact_names_search_alerts_reanalysis(env, monkeypatch):
+def test_soumissions_exact_names_search_alerts(env, monkeypatch):
     """B1 : « Mali » ne trouve jamais la Somalie, « Niger » jamais le Nigeria ; B3 : soumissions exclues de rechercher
-    par défaut ; alertes : pas d'alerte sur le stock ancien ; I3 : ré-analyse sans doublon dans positions."""
+    par défaut ; alertes : pas d'alerte sur le stock ancien ; analyse en cache d'une autre version : ignorée."""
     import json
 
-    from cop_corpus import alerts, auth, fetch, llm, search, soumissions as sm
+    from cop_corpus import alerts, auth, fetch, search, soumissions as sm
 
     conn = env
     calls = [{"Id": 1, "Title": "Views on adaptation finance", "Issue": "", "SessionName": "SB 65", "Mandate": "N/A",
@@ -871,7 +871,7 @@ def test_soumissions_exact_names_search_alerts_reanalysis(env, monkeypatch):
     assert [r["auteur"] for r in sm.by_entity(conn, "Somalia")] == ["Somalia"]
     assert [r["auteur"] for r in sm.by_entity(conn, "Mali")] == ["Mali"]
     with pytest.raises(sm.UnknownActor) as err:
-        sm.resolve_pair(conn, "Niger", "Somalia")
+        sm.resolve_pair_info(conn, "Niger", "Somalia")
     assert "Nigeria" in str(err.value)  # proposé comme nom proche, jamais choisi en silence
     # Stock historique exclu par défaut ; dépôt récent visible partout (nouveautés, recherche).
     assert not search.search(conn, "adaptation finance", {}, None, limit=10)
@@ -885,27 +885,12 @@ def test_soumissions_exact_names_search_alerts_reanalysis(env, monkeypatch):
     # Alertes : seulement les dépôts récents (ici aucun : dates de 2019 et septembre 2026, avant les 14 derniers jours).
     alerts.run(conn, notify=False)
     assert conn.execute("SELECT COUNT(*) FROM notifications").fetchone()[0] == 0
-    # Ré-analyse : pas de doublon dans positions ; changement de version du prompt → cache invalidé.
-    monkeypatch.setenv("OPENAI_API_KEY", "test")
-    n_calls = []
-
-    def fake_llm(conn_, **k):
-        n_calls.append(k["purpose"])
-        return {"summary": "r", "summary_en": "s", "matters": [
-            {"matter": "adaptation finance", "position": "p", "strength": 4, "verb": "urges", "stance": "priorité",
-             "dossier": "adaptation", "quote": "urges developed countries to triple adaptation finance"}]}
-
-    monkeypatch.setattr(llm, "json_call", fake_llm)
+    # Analyse en cache faite avec une autre version du prompt : ignorée (lecture seule, pas de recalcul).
     som = conn.execute("SELECT doc_id FROM sub_items WHERE entity='Somalia'").fetchone()[0]
-    mali = conn.execute("SELECT doc_id FROM sub_items WHERE entity='Mali'").fetchone()[0]
-    sm.analyze(conn, som)
-    sm.analyze(conn, som, force=True)
-    assert conn.execute("SELECT COUNT(*) FROM positions WHERE doc_id=?", (som,)).fetchone()[0] == 1
-    sm.analyze(conn, mali)  # 2019, appel de la session en cours : versé quand même (appel « upcoming »)
-    assert sm.analyze(conn, som) and len(n_calls) == 3  # en cache
+    _analyse_en_base(conn, som, [_point("adaptation", "urges developed countries to triple adaptation finance")])
+    assert sm.analysis(conn, som)["points"]
     monkeypatch.setattr(sm, "PROMPT_VERSION", "2")
-    sm.analyze(conn, som)
-    assert len(n_calls) == 4  # nouvelle version : recalcul
+    assert sm.analysis(conn, som) is None
 
 
 def test_positions_tool_exact_actor(env):
@@ -927,7 +912,7 @@ def test_soumissions_dossier_link(env, monkeypatch):
     filtre dossier= ; comparer avec dossier= ; matrice lue dans le cache."""
     import json
 
-    from cop_corpus import fetch, llm, mcp_server, soumissions as sm
+    from cop_corpus import fetch, mcp_server, soumissions as sm
 
     conn = env
     rule = {"title": "Views on indicators for the global goal on adaptation", "issue": "", "themes": "[]"}
@@ -989,21 +974,11 @@ def test_soumissions_dossier_link(env, monkeypatch):
     sm.download_pending(conn, FakeClient(), limit=10)
     assert len({r[0] for r in conn.execute("SELECT doc_id FROM sub_items")}) == 4
     assert sm.dossier_call_ids(conn, "adaptation") == [1]  # appel 2 : aucune règle, pas encore de points
-    # Points analysés : 5 points « adaptation » sur 6 (≈ 83 % ≥ 40 %) → appel 2 rattaché par les points.
-    monkeypatch.setenv("OPENAI_API_KEY", "test")
-
-    def fake_llm(conn_, **k):
-        if k["purpose"] == "soumission-comparaison":
-            return {"points": [{"point": "MoI indicators", "a_position": "a", "b_position": "b", "a_force": 3,
-                                "b_force": 4, "relation": "accord", "explication": "e"}]}
-        dossiers = ["adaptation", "adaptation", "finance"] if "Palau" in k["user"] else ["adaptation"] * 3
-        return {"summary": "r", "summary_en": "s", "matters": [
-            {"matter": f"m{j}", "position": "p", "strength": 3, "verb": "call for", "stance": "soutient",
-             "dossier": d, "quote": "We call for robust indicators on means of implementation"} for j, d in enumerate(dossiers)]}
-
-    monkeypatch.setattr(llm, "json_call", fake_llm)
-    for d in [r[0] for r in conn.execute("SELECT doc_id FROM sub_items WHERE call_id=2")]:
-        sm.analyze(conn, d)
+    # Points analysés (en base) : 5 points « adaptation » sur 6 (≈ 83 % ≥ 40 %) → appel 2 rattaché par les points.
+    quote = "We call for robust indicators on means of implementation"
+    for d, ent in conn.execute("SELECT doc_id, entity FROM sub_items WHERE call_id=2").fetchall():
+        dossiers = ["adaptation", "adaptation", "finance"] if ent == "Palau" else ["adaptation"] * 3
+        _analyse_en_base(conn, d, [_point(s, quote) for s in dossiers])
     sm.map_calls(conn)
     row = conn.execute("SELECT methode, score FROM sub_call_dossiers WHERE call_id=2").fetchone()
     assert row["methode"] == "points" and row["score"] == 0.83
@@ -1021,15 +996,17 @@ def test_soumissions_dossier_link(env, monkeypatch):
     # Filtre dossier= (alias accepté) et comparaison restreinte au dossier.
     assert [c["appel"] for c in mcp_server.soumissions(dossier="GGA")["appels"]] == [1]
     assert [c["appel"] for c in sm.list_calls(conn, dossier="gga")] == [1]
-    da, db_, common = sm.resolve_pair(conn, "EU", "LMDC", dossier="gga")
-    assert common == 1
+    info = sm.resolve_pair_info(conn, "EU", "LMDC", dossier="gga")
+    da, db_ = info["doc_a"], info["doc_b"]
+    assert info["appel"] == 1
     with pytest.raises(sm.UnknownActor):
-        sm.resolve_pair(conn, "EU", "AOSIS", dossier="gga")  # l'AOSIS n'a soumis que hors dossier
+        sm.resolve_pair_info(conn, "EU", "AOSIS", dossier="gga")  # l'AOSIS n'a soumis que hors dossier
     # Matrice : lecture du cache ; une paire comparée apparaît ensuite dans la rubrique.
     m = mcp_server.comparer_soumissions(acteurs=["UE", "LMDC", "AOSIS"], dossier="gga")
     assert m["comparees"] == [] and m["a_calculer"] == [{"a": "EU", "b": "LMDC", "appel": 1}]
     assert m["absents_du_dossier"] == ["AOSIS"] and m["sans_appel_commun"] is None
-    sm.compare(conn, da, db_)
+    sm.score_client(conn, da, db_, [{"point": "MoI indicators", "a_position": "a", "b_position": "b", "a_force": 3,
+                                     "b_force": 4, "relation": "accord", "a_citation": quote, "b_citation": quote}])
     m = sm.alignment_matrix(conn, "adaptation", ["EU", "LMDC"])
     assert m["comparees"][0]["indication"] == "aligne" and not m["a_calculer"]
     assert sm.dossier_section(conn, "adaptation")["appels"][0]["alignements_connus"][0]["indication"] == "aligne"
@@ -1401,19 +1378,16 @@ def test_client_side_analysis_and_scoring(env, monkeypatch):
     again = mcp_server.comparer_soumissions("EU", "LMDC")
     assert again["indication"] == "non_aligne"  # en cache, plus de texte à relire
     assert mcp_server.comparer_soumissions(acteurs=["EU", "LMDC"], dossier="gga")["comparees"]
-
-
-def test_briefs_off_by_default(env):
-    """Briefs désactivés par défaut : pas de génération, aucun ancien brief montré, ni commande /brief."""
-    from cop_corpus import briefs, config, live_bot
-
-    conn = env
-    assert config.BRIEFS is False
-    conn.execute("INSERT INTO briefs(dossier, created_at, period_start, body, sources) VALUES('adaptation', "
-                 "'2026-11-17T07:00:00Z', '2026-11-16T19:00:00Z', '{}', '[]')")
-    conn.commit()
-    assert briefs.latest(conn, "adaptation") is None and briefs.run_slot(conn, lambda *a: None) == 0
-    assert not hasattr(live_bot, "COMMANDS")          # /brief existe toujours, mais c'est le récapitulatif sans IA
+    # Critère 8 (phase 3) : « contre tout l'appel » (b absent) et comparaison par acteurs lisent le cache ; ni appel
+    # IA du serveur (json_call lève), ni erreur sans clé API.
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    call = mcp_server.comparer_soumissions("EU")
+    assert "erreur" not in call and not call.get("a_comparer")
+    assert [(c["avec"]["doc_id"], c["indication"]) for c in call["comparaisons"]] == [(lm, "non_aligne")]
+    assert "erreur" not in call["comparaisons"][0]
+    act = sm.compare_actors(conn, "EU", "LMDC")
+    assert [(c["a"]["doc_id"], c["b"]["doc_id"], c["indication"]) for c in act["comparaisons"]] == [
+        (eu, lm, "non_aligne")] and not act.get("a_comparer")
 
 
 def test_position_extraction_sources_filtered(env):

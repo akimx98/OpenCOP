@@ -22,7 +22,7 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Callable
 
-from . import catalog, config, db, extract, fetch, ingest
+from . import catalog, config, extract, fetch, ingest
 
 URL = "https://enb.iisd.org/sites/default/files/{folder}/enb{vol}{num:03d}{lang}.pdf"
 URL_RE = re.compile(r"/enb(\d{2})(\d{3})([a-z])\.pdf$")

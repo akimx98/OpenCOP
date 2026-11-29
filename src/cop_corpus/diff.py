@@ -27,7 +27,6 @@ from . import structure
 from .structure import Unit
 
 BRACKET = re.compile(r"\[")
-OPTION = re.compile(r"\b(Option|Alt(?:ernative)?)\s*\d+", re.I)
 _LEAD = re.compile(r"^\s*(?:\(?[0-9]{1,3}[.)]|\([a-z]{1,4}\)|[a-z]\))\s+", re.I)  # « 5. », « (a) », « b) »
 _NUM = re.compile(r"\d+")
 _WORD = re.compile(r"\w+")

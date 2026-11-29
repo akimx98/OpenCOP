@@ -492,47 +492,6 @@ def texts(conn, dossier_slug: str | None = None, pending_only: bool = False, lim
     return [dict(r) for r in rows]
 
 
-# --- notes de terrain ---------------------------------------------------------------
-
-def add_note(conn, user: dict, text: str, dossier_slug: str | None = None, via: str = "web") -> tuple[int, str | None]:
-    """Note de terrain d'un contributeur (restreinte) : versée au corpus, rattachée à un dossier."""
-    text = text.strip()
-    if not dossier_slug:
-        first, _, rest = text.partition(" ")
-        dossier_slug = dossier_from_alias(first)
-        if dossier_slug and rest.strip():
-            text = rest.strip()
-        else:
-            dossier_slug = guess_dossier(text)
-    d = dossier(dossier_slug) if dossier_slug else None
-    stamp = datetime.now(timezone.utc).astimezone().strftime("%d/%m %H:%M")
-    title = f"Note de terrain — {d['nom'] if d else 'sans dossier'} — {user.get('name') or user.get('email')} — {stamp}"
-    body = f"{title}\n\n{text}\n"
-    doc_id, _new, _st = ingest.ingest_bytes(
-        conn, body.encode("utf-8"), url=None, mime="text/plain",
-        meta={"title": title, "doc_type": "note_interne", "org": "Note de terrain",
-              "topics": [dossier_slug] if dossier_slug else None},
-        source_id="note-terrain", access="restreint", uploaded_by=user.get("id"), filename="note.txt")
-    cur = conn.execute("INSERT INTO field_notes(dossier,user_id,text,created_at,doc_id,via) VALUES(?,?,?,?,?,?)",
-                       (dossier_slug, user.get("id"), text, now_iso(), doc_id, via))
-    conn.commit()
-    return cur.lastrowid, dossier_slug
-
-
-def notes(conn, dossier_slug: str | None = None, since: str | None = None, limit: int = 50) -> list[dict]:
-    where, params = ["1=1"], []
-    if dossier_slug:
-        where.append("n.dossier=?")
-        params.append(dossier_slug)
-    if since:
-        where.append("n.created_at>=?")
-        params.append(since)
-    rows = conn.execute(
-        f"""SELECT n.*, u.name AS auteur, u.email FROM field_notes n LEFT JOIN users u ON u.id=n.user_id
-            WHERE {' AND '.join(where)} ORDER BY n.id DESC LIMIT ?""", (*params, limit)).fetchall()
-    return [dict(r) for r in rows]
-
-
 # --- étape d'un texte ----------------------------------------------------------------
 
 # Marqueurs explicites d'adoption seulement. « Draft decision -/CMA.8 » (projet) et les renvois « decision 1/CMA.5 »
@@ -749,7 +708,7 @@ def status_by_dossier(conn) -> dict[str, list[dict]]:
 
 
 def overview(conn, user: dict | None = None) -> list[dict]:
-    """Tableau des dossiers : état, dernier texte, crochets, positions, notes, suivi."""
+    """Tableau des dossiers : état, dernier texte, crochets, positions, suivi."""
     status = status_by_dossier(conn)
     mine = followed(conn, user["id"]) if user else set()
     out = []
@@ -765,8 +724,6 @@ def overview(conn, user: dict | None = None) -> list[dict]:
                                         (s,)).fetchone()[0],
             "dernier": dict(last) if last else None,
             "nb_positions": conn.execute("SELECT COUNT(*) FROM positions WHERE dossier=?", (s,)).fetchone()[0],
-            "nb_notes": (conn.execute("SELECT COUNT(*) FROM field_notes WHERE dossier=?", (s,)).fetchone()[0]
-                         if user and user.get("can_restricted") else 0),  # invités : rien sur les notes internes
             "suivi": s in mine,
         })
     return out

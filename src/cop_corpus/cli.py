@@ -265,11 +265,6 @@ def cmd_soumissions(args) -> None:
             from . import embed
 
             print(f"{embed.embed_pending(conn)} passages vectorisés")
-    elif args.action == "analyser":
-        _print(sm.analyze(conn, args.doc, force=args.force) if args.doc else {"analysees": sm.analyse_tick(conn, args.limit)})
-    elif args.action == "comparer":
-        a, b, call = sm.resolve_pair(conn, args.a, args.b, args.appel, dossier=(args.dossier or [None])[0])
-        _print({"appel_commun": call, **sm.compare(conn, a, b, force=args.force)})
     elif args.action == "appels":
         _print(sm.list_calls(conn, requete=args.requete, session=args.session, ouverts=args.ouverts, limite=args.limit))
     elif args.action == "appel":
@@ -526,19 +521,14 @@ def main(argv: list[str] | None = None) -> None:
     s.set_defaults(func=cmd_pavillons)
 
     s = sub.add_parser("soumissions", help="soumissions officielles CCNUCC (submissions.unfccc.int)")
-    s.add_argument("action", choices=["etat", "index", "telecharger", "analyser", "comparer", "appels", "appel",
-                                      "rattacher", "dossiers"])
+    s.add_argument("action", choices=["etat", "index", "telecharger", "appels", "appel", "rattacher", "dossiers"])
     s.add_argument("--limit", type=int, default=50)
     s.add_argument("--depuis", help="AAAA-MM-JJ (date de dépôt)")
     s.add_argument("--parties", action="store_true", help="seulement les soumissions de Parties")
     s.add_argument("--appel", type=int)
-    s.add_argument("--doc", type=int)
-    s.add_argument("--a")
-    s.add_argument("--b")
     s.add_argument("--requete")
     s.add_argument("--session")
     s.add_argument("--ouverts", action="store_true")
-    s.add_argument("--force", action="store_true")
     s.add_argument("--embed", action="store_true", help="vectoriser après téléchargement")
     s.add_argument("--dossier", action="append", help="slug ou alias de dossier (rattacher : répétable)")
     s.set_defaults(func=cmd_soumissions)

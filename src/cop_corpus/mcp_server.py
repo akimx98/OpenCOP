@@ -325,7 +325,7 @@ def historique_formulation(notion: str, texte: str | None = None, dossier: str |
         slug, err = _resolve_dossier(dossier)
         if err:
             return err
-        live, _, _ = _live()
+        live, _ = _live()
         got = [t for t in live.texts(conn, slug, limit=40) if t["doc_id"]]
         row = search.find_doc(conn, str(got[0]["doc_id"]), user) if got else None
         if not row:
@@ -358,7 +358,7 @@ def crochets(theme: str, texte: str | None = None, dossier: str | None = None, l
         slug, err = _resolve_dossier(dossier)
         if err:
             return err
-        live, _, _ = _live()
+        live, _ = _live()
         got = [t for t in live.texts(conn, slug, limit=40) if t["doc_id"]]
         if not got:
             return {"erreur": f"no text of item “{slug}” retrieved in the corpus", "conseil": "dossiers(a_recuperer=true)"}
@@ -461,7 +461,7 @@ def programme(sujet: str | None = None, jour: str | None = None, types: list[str
         # Un sujet joker (« * » : tout nouveau projet de texte) vaut pour les documents, pas pour le programme.
         subjects = [(s["libelle"], s["requete"]) for s in alerts.list_subscriptions(conn, user["id"])
                     if s["requete"].strip() not in ("*", "")]
-        live, _, _ = _live()
+        live, _ = _live()
         for slug in sorted(live.followed(conn, user["id"])):
             d = live.dossier(slug) or {}
             subjects.append((d.get("nom") or slug, d.get("requete") or d.get("nom_en") or slug))
@@ -684,7 +684,7 @@ def mes_sujets(ctx: Context | None = None) -> dict[str, Any]:
         """SELECT n.created_at, n.doc_id, s.label FROM notifications n LEFT JOIN subscriptions s ON s.id=n.subscription_id
            WHERE n.user_id=? ORDER BY n.id DESC LIMIT 20""", (user["id"],)
     ).fetchall()
-    live, _, _ = _live()
+    live, _ = _live()
     follows = sorted(live.followed(conn, user["id"])) if user.get("id") else []
     subs = alerts.list_subscriptions(conn, user["id"])
     out = {"sujets": subs,
@@ -720,7 +720,7 @@ def suivre(mots_cles: str | None = None, dossier: str | None = None, arreter: in
     if arreter is not None:
         return {"ok": alerts.remove_subscription(conn, user["id"], arreter), "alerte_supprimee": arreter}
     if dossier:
-        live, _, _ = _live()
+        live, _ = _live()
         slug = live.dossier_from_alias(dossier) or (dossier if live.dossier(dossier) else None)
         if not slug:
             return {"erreur": "unknown item: see the `dossiers` tool for the list and aliases"}
@@ -861,16 +861,16 @@ def etat_corpus() -> dict[str, Any]:
     return out
 
 
-# --- veille en direct : dossiers, textes en cours, positions, notes ------------------------
+# --- veille en direct : dossiers, textes en cours, positions --------------------------------
 
 TIME_NOTE = ("published: local time in Antalya (UTC+3), as posted by the index; server timestamps (first_seen, "
              "recu_le, created_at) are UTC (Z)")
 
 
 def _live():
-    from . import briefs, live, positions
+    from . import live, positions
 
-    return live, positions, briefs
+    return live, positions
 
 
 @_tool(READ)
@@ -881,7 +881,7 @@ def dossiers(textes: bool = False, a_recuperer: bool = False, limite: int = 30,
     Then use `dossier(slug)`.
     textes=true: also the latest negotiation texts announced, all items (symbol, title, time, brackets, options,
     retrieved or not); a_recuperer=true: only those not yet retrieved in the corpus."""
-    live, _, _ = _live()
+    live, _ = _live()
     conn = db.get()
     rows = live.overview(conn, _user(ctx))
     out = {"dossiers": [{k: d[k] for k in ("slug", "nom", "alias", "enjeu", "etat", "nb_textes", "a_recuperer",
@@ -900,14 +900,13 @@ def dossiers(textes: bool = False, a_recuperer: bool = False, limite: int = 30,
 @_tool(READ)
 def dossier(slug: str, ctx: Context | None = None) -> dict[str, Any]:
     """A whole negotiation item: status, successive negotiation texts (brackets, options, link to the document and
-    the diff), AI brief if enabled, positions recorded during the COP (exact quote and source), written positions
-    and linked calls for submissions (who submitted, alignments already computed), reference positions (Carbon
-    Brief). Each text carries its `etape` (draft, for_adoption = L document forwarded to the plenary, adopted).
+    the diff), positions recorded during the COP (exact quote and source), written positions and linked calls for
+    submissions (who submitted, alignments already computed), reference positions (Carbon Brief). Each text
+    carries its `etape` (draft, for_adoption = L document forwarded to the plenary, adopted).
     `slug` or alias (e.g. GGA, finance, MWP, ACE; alias table: `dossiers` tool). Ambiguous word → `candidats`:
     ask the user, do not pick. Text index and reference positions: cite "according to Carbon Brief's tracker".
-    Any brief is AI-written: present it as such and rely on its numbered sources. Quote texts and positions exactly,
-    with their source and level (a position reported by the ENB is a report, level 4, not the Party's statement)."""
-    live, positions, briefs = _live()
+    Quote texts and positions exactly, with their source and level (a position reported by the ENB is a report, level 4, not the Party's statement)."""
+    live, positions = _live()
     conn = db.get()
     word = slug
     slug, err = _resolve_dossier(word)
@@ -935,7 +934,6 @@ def dossier(slug: str, ctx: Context | None = None) -> dict[str, Any]:
         "dossier": {k: d[k] for k in ("slug", "nom", "enjeu", "alias")},
         "etat": [f"{x['cb_topic']}: {x['status']}" for x in statuses],
         "textes": [text_row(t) for t in texts],
-        "brief": briefs.latest(conn, slug),
         "positions_cop": [{k: p[k] for k in ("actor", "stance", "issue", "summary", "quote", "said_on",
                                              "source_label", "source_url")}
                           for p in pos if p["source_kind"] not in ("carbonbrief", "soumission")][:80],
@@ -946,7 +944,7 @@ def dossier(slug: str, ctx: Context | None = None) -> dict[str, Any]:
                                 for p in pos if p["source_kind"] == "carbonbrief"],
         "credit": f"Index and reference positions: {live.CB_CREDIT} (cite). COP positions: extracted from public "
                   "sources, quote checked word for word. Written positions: points from recent official Party "
-                  "submissions (level 2, quote checked), dated by filing. Brief: AI-written, check against the sources.",
+                  "submissions (level 2, quote checked), dated by filing.",
         "page": f"{config.PUBLIC_BASE}/database/negotiations/{slug}",
         "fuseau": TIME_NOTE,
         "lexique": "etape: draft (draft text, informal note), for_adoption (L document forwarded to the plenary), "
@@ -984,7 +982,7 @@ def positions(acteur: str | None = None, dossier: str | None = None, depuis: str
     outside the group (e.g. AOSIS and LDCs with the EU, against the Arab Group and India).
     `compact=true` (default with divisions): actor, stance, issue, date, link — no quotes (fetch them with
     compact=false on a narrower query). `limite` + `decalage` paginate (`suite` gives the next offset)."""
-    live, pos, _ = _live()
+    live, pos = _live()
     conn = db.get()
     slug = None
     if dossier:

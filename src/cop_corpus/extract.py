@@ -15,7 +15,6 @@ from pathlib import Path
 SYMBOL_RE = re.compile(
     r"\b(FCCC/(?:[A-Z]+/)*(?:\d{4}/)?(?:[A-Z]+\.)?\d+(?:/Add\.\d+)?(?:/Rev\.\d+)?(?:/Corr\.\d+)?)"
 )
-DECISION_RE = re.compile(r"\b(?:[Dd]ecision|[Dd]écision)\s+(\d+/(?:CP|CMA|CMP)\.\d+)")
 
 
 @dataclass

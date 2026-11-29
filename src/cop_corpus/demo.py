@@ -10,8 +10,8 @@ Deux publics :
 - invités (sans compte) : quelques questions par session et par adresse IP, plafond de dépense quotidien
   (llm_usage, purpose='demo') ;
 - comptes gratuits : une limite par compte et par jour seulement (pas de plafond par session ni par IP : sur le
-  Wi-Fi de la COP, des centaines de personnes partagent la même adresse), relevée jusqu'à DEMO_BOOST_UNTIL, avec son
-  propre plafond de dépense quotidien (purpose='demo-account').
+  Wi-Fi de la COP, des centaines de personnes partagent la même adresse), avec son propre plafond de dépense
+  quotidien (purpose='demo-account').
 Un plafond total couvre les deux.
 """
 
@@ -21,7 +21,6 @@ import hashlib
 import json
 import re
 import secrets
-import time
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -44,15 +43,6 @@ IP_INFLIGHT_ACCOUNTS = 3      # questions de comptes en cours en même temps dep
 _TZ = timezone(timedelta(hours=3))   # heure d'Antalya (sans heure d'été)
 
 
-def _boost_until() -> datetime | None:
-    if not config.DEMO_BOOST_UNTIL:
-        return None
-    d = datetime.fromisoformat(config.DEMO_BOOST_UNTIL)
-    return d if d.tzinfo else d.replace(tzinfo=_TZ)   # date sans fuseau : heure d'Antalya (jamais d'erreur)
-
-
-BOOST_UNTIL = _boost_until()
-BOOST_PER_ACCOUNT_DAY = config.DEMO_BOOST_PER_ACCOUNT_DAY
 MAX_ROUNDS = 9
 MAX_CALLS = 14            # appels d'outils par question
 MAX_CALLS_PER_ROUND = 5
@@ -229,21 +219,9 @@ def purpose_for(user: dict | None) -> str:
     return "demo-account" if user else "demo"
 
 
-def boost_active(now: datetime | None = None) -> bool:
-    return bool(BOOST_UNTIL and (now or datetime.now(timezone.utc)) <= BOOST_UNTIL)
-
-
-def account_limit() -> int:
-    """Questions par compte et par jour (relevé jusqu'à la fin de la COP)."""
-    return BOOST_PER_ACCOUNT_DAY if boost_active() else PER_ACCOUNT_DAY
-
-
 def offer() -> dict[str, Any]:
-    """Ce que les pages annoncent : invités, comptes, et date de fin de l'offre (pour les appels à l'action)."""
-    end = BOOST_UNTIL.astimezone(_TZ) if BOOST_UNTIL else None
-    return {"on": enabled(), "guest": PER_SESSION, "account": account_limit(), "boost": boost_active(),
-            "after": PER_ACCOUNT_DAY,
-            "until_fr": f"{end.day} novembre" if end else "", "until_en": f"{end.day} November" if end else ""}
+    """Ce que les pages annoncent : questions des invités et des comptes (pour les appels à l'action)."""
+    return {"on": enabled(), "guest": PER_SESSION, "account": PER_ACCOUNT_DAY}
 
 
 def quota(conn, session: str | None, ip: str, user: dict | None) -> dict[str, Any]:
@@ -256,7 +234,7 @@ def quota(conn, session: str | None, ip: str, user: dict | None) -> dict[str, An
     if over_total(conn):
         return {"remaining": 0, "limit": PER_SESSION, "reason": "budget-total", "account": bool(user)}
     if user:   # compte : une limite par compte et par jour (vider ses cookies ou partager une IP n'y change rien)
-        limit = account_limit()
+        limit = PER_ACCOUNT_DAY
         if over_budget(conn, "demo-account"):
             return {"remaining": 0, "limit": limit, "reason": "budget-account", "account": True}
         # Garde-fou large par réseau, tous comptes confondus : des centaines de personnes partagent le Wi-Fi de la
@@ -514,10 +492,6 @@ def quote_status(quote: str, source_text: str) -> str:
     if loose and _in_order(loose, _norm(source_text, False)):
         return "brackets"
     return "no"
-
-
-def quote_found(quote: str, source_text: str) -> bool:
-    return quote_status(quote, source_text) == "ok"
 
 
 # --- mise en forme de la réponse ------------------------------------------------------------------------------------

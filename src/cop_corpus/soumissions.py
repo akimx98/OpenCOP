@@ -1,4 +1,4 @@
-"""Soumissions officielles à la CCNUCC (portail submissions.unfccc.int) : collecte, analyse, comparaison.
+"""Soumissions officielles à la CCNUCC (portail submissions.unfccc.int) : collecte, consultation, comparaison.
 
 Source : l'API JSON publique qu'utilise le portail lui-même (aucune authentification, aucun anti-bot) :
 - /api/CallForSubmissions : les appels (à soumissions, déclarations en plénière…), avec session, thèmes, organes ;
@@ -9,18 +9,15 @@ Chaque fichier devient un document du corpus (recherche, passages, liens) :
 - soumission d'une Partie → niveau 2 (document officiel non adopté) ;
 - soumission d'un observateur (ONG, OIG, agence onusienne…) → niveau 5 (position d'un acteur).
 
-Analyse par IA (sources PUBLIQUES uniquement, voir llm.py) :
-1. résumé + « points soulevés », chacun classé par la force du langage employé (constate < suggère < demande <
-   exige) et accompagné d'une citation vérifiée MOT POUR MOT dans le document (sinon le point est rejeté) ;
-   les points d'une Partie alimentent aussi la table `positions` (source_kind='soumission') ;
-2. comparaison de deux soumissions du même appel : le modèle fusionne les points et qualifie chaque point
-   (accord, différence partielle, conflit, un seul côté) ; l'indication d'alignement d'ensemble n'est PAS
-   produite par le modèle mais calculée par des règles fixes (`verdict`), donc reproductible et vérifiable.
+Le serveur n'appelle aucun modèle de langage ici. L'analyse et la comparaison sont faites par le LLM du CLIENT
+(outils MCP `soumissions` et `comparer_soumissions`) : le serveur fournit le texte et la consigne, vérifie les
+citations MOT POUR MOT et calcule l'indication d'alignement par des règles fixes (`verdict`), reproductibles.
+Les analyses et comparaisons déjà en base (`sub_analysis`, `sub_comparisons`, positions `source_kind='soumission'`,
+faites par le serveur jusqu'au 17/11/2026) restent lues telles quelles.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import sys
@@ -28,27 +25,21 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import quote
 
-from . import config, db, fetch, ingest, live, llm
+from . import config, db, fetch, ingest, live
 
 API = "https://submissions.unfccc.int/api"
 PORTAL = "https://submissions.unfccc.int/"
 SOURCE_ID = "unfccc-submissions"
-# Analyse automatique (le reste à la demande) : soumissions de Parties déposées depuis cette date.
-AUTO_SINCE = config.SUB_ANALYSE_SINCE
 # Fichiers téléchargés par passage de la veille (le stock historique arrive progressivement, du plus récent au
 # plus ancien) ; 0 = pas de téléchargement automatique.
 DOWNLOAD_PER_TICK = config.SUB_PER_TICK
 DOC_EXT = {"pdf", "docx", "doc", "rtf", "odt", "txt", "htm", "html", "pptx", "xlsx"}
 PROMPT_VERSION = "1"
-ANALYSE_CHARS = 60000      # texte envoyé à l'analyse (au-delà : signalé « tronque »)
-COMPARE_CHARS = 8000       # extrait de chaque texte joint aux points analysés, pour la comparaison
-POSITIONS_PER_DOC = 6      # points versés dans « qui veut quoi » par soumission (les plus forts)
-MAX_NEW_COMPARISONS = 4    # comparaisons nouvelles (appels IA) par requête « contre tout l'appel »
+ANALYSE_CHARS = 60000      # texte qu'avait reçu l'analyse du serveur (au-delà : signalé « tronque »)
 
 
 LANGS = {"english": "en", "french": "fr", "spanish": "es", "russian": "ru", "chinese": "zh", "arabic": "ar"}
 STRENGTH = {0: "aucune position", 1: "constate", 2: "suggère", 3: "demande", 4: "exige"}
-STRENGTH_EN = {0: "no position", 1: "notes", 2: "suggests", 3: "calls for", 4: "demands"}
 STRONG = 3  # à partir de « demande » : langage fort
 RELATIONS = ["accord", "partiel", "conflit", "un_seul"]
 VERDICTS = {
@@ -353,7 +344,7 @@ def harvest_tick(conn, client: fetch.Client, per_tick: int | None = None,
     n = DOWNLOAD_PER_TICK if per_tick is None else per_tick
     if n:
         # D'abord tout ce qui concerne la session en cours, puis le stock, du plus récent au plus ancien.
-        got = download_pending(conn, client, limit=n, since=AUTO_SINCE)
+        got = download_pending(conn, client, limit=n, since=config.SUB_EMBED_SINCE)
         left = n - sum(got.values())
         if left > 0:
             for k, v in download_pending(conn, client, limit=left).items():
@@ -487,57 +478,11 @@ def stats(conn) -> dict[str, Any]:
             "index_releve_le": db.meta_get(conn, "soumissions_index")}
 
 
-# --- analyse d'une soumission ------------------------------------------------------------------------------
-
-ANALYSE_SYSTEM = """Tu analyses UNE soumission officielle à la CCNUCC (une Partie ou un observateur répond à un appel
-à soumissions, ou déclaration en plénière). Outil indépendant de suivi de la COP31 ; zéro invention.
-
-Rends :
-- summary : 3 à 5 phrases en français, neutres : ce que l'auteur demande, propose ou refuse.
-- summary_en : la même chose en anglais.
-- matters : les points de négociation soulevés (8 au plus pour un document court, 15 au plus pour un long),
-  du plus important au moins important. Pour chacun :
-  - matter : le sujet en quelques mots, en anglais onusien (ex. « GGA indicators: means of implementation »).
-  - position : une phrase en français, ce que veut l'auteur sur ce point.
-  - strength : force du langage EMPLOYÉ PAR L'AUTEUR (pas ton jugement sur l'importance) :
-      1 = constate (notes, acknowledges, recognizes, welcomes, takes note) ;
-      2 = suggère (suggests, invites, encourages, could, may consider, would welcome) ;
-      3 = demande (calls for, supports, proposes, recommends, should, requests, expects) ;
-      4 = exige (urges, insists, must, demands, essential, non-negotiable, cannot accept, strongly oppose).
-  - verb : le verbe ou la tournure qui fonde ce classement, recopié du texte.
-  - stance : attitude de l'auteur, parmi {stances}.
-  - dossier : identifiant de la liste fournie, ou « autre ».
-  - quote : extrait recopié MOT POUR MOT du document (20 à 300 caractères, sans le modifier ni le traduire)
-    qui établit la position. Pas d'extrait exact possible → ne retiens pas le point.
-Ne retiens que ce que dit l'auteur (pas ce qu'il rapporte d'autres). Document vide ou purement administratif
-(lettre de transmission, liste de noms) → summary bref et matters vide."""
-
-ANALYSE_SCHEMA = {
-    "type": "object", "additionalProperties": False, "required": ["summary", "summary_en", "matters"],
-    "properties": {
-        "summary": {"type": "string"}, "summary_en": {"type": "string"},
-        "matters": {"type": "array", "items": {
-            "type": "object", "additionalProperties": False,
-            "required": ["matter", "position", "strength", "verb", "stance", "dossier", "quote"],
-            "properties": {
-                "matter": {"type": "string"}, "position": {"type": "string"},
-                "strength": {"type": "integer", "enum": [1, 2, 3, 4]}, "verb": {"type": "string"},
-                "stance": {"type": "string"}, "dossier": {"type": "string"}, "quote": {"type": "string"},
-            }}},
-    },
-}
-
+# --- analyse d'une soumission (cache) ----------------------------------------------------------------------
 
 def _doc_text(conn, doc_id: int, limit: int = 60000) -> str:
     return "\n".join(r[0] for r in conn.execute("SELECT text FROM passages WHERE doc_id=? ORDER BY seq",
                                                 (doc_id,)))[:limit]
-
-
-def _quote_ok(quote: str, hay: str) -> bool:
-    from .positions import _norm
-
-    q = (quote or "").strip()
-    return len(q) >= 15 and _norm(q) in hay
 
 
 def analysis(conn, doc_id: int) -> dict[str, Any] | None:
@@ -553,146 +498,7 @@ def analysis(conn, doc_id: int) -> dict[str, Any] | None:
     return {k: v for k, v in out.items() if v not in (None, "")}
 
 
-def analyze(conn, doc_id: int, *, force: bool = False) -> dict[str, Any]:
-    """Résumé et points soulevés (force du langage, citation vérifiée). Mis en cache."""
-    if not force:
-        cached = analysis(conn, doc_id)
-        if cached and not cached.get("erreur"):
-            return cached
-    doc = conn.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()
-    if not doc:
-        raise ValueError(f"document {doc_id} introuvable")
-    if doc["access"] != "public":
-        raise ValueError("analyse réservée aux documents publics")  # aucun document interne vers l'API
-    if not llm.enabled():
-        raise RuntimeError("analyse IA indisponible (pas de clé API configurée)")
-    item = item_for_doc(conn, doc_id)
-    text = _doc_text(conn, doc_id, ANALYSE_CHARS)
-    from .positions import STANCE_VALUES, _dossier_list, _norm
-
-    if len(text) < 200:
-        out = {"summary": "Document trop court ou sans texte exploitable.", "summary_en": "", "matters": []}
-    else:
-        author = (item["entity"] if item else doc["org"]) or "?"
-        user = (f"Dossiers :\n{_dossier_list()}\n\nDocument : {doc['title']}\nAuteur : {author}"
-                f"{' (Partie)' if item and item['kind'] == 'party' else ''}\nDate : {doc['published'] or '?'}\n\n"
-                f"<<<\n{text}\n>>>")
-        try:
-            out = llm.json_call(conn, model=llm.EXTRACT_MODEL, purpose="soumission-analyse",
-                                system=ANALYSE_SYSTEM.format(stances=", ".join(STANCE_VALUES)),
-                                user=user, schema=ANALYSE_SCHEMA, name="analyse")
-        except llm.BudgetExceeded:
-            raise
-        except Exception as exc:
-            conn.execute("INSERT OR REPLACE INTO sub_analysis(doc_id,sub_id,model,prompt,at,error) VALUES(?,?,?,?,?,?)",
-                         (doc_id, item["id"] if item else None, llm.EXTRACT_MODEL, PROMPT_VERSION, live.now_iso(),
-                          str(exc)[:300]))
-            conn.commit()
-            raise
-    hay = _norm(text)
-    slugs = {d["slug"] for d in live.dossiers()}
-    kept, rejected = [], 0
-    for m in out.get("matters", []):
-        if not _quote_ok(m.get("quote", ""), hay):
-            rejected += 1
-            continue
-        s = int(m.get("strength") or 1)
-        kept.append({"point": m["matter"].strip()[:200], "position": m["position"].strip()[:500], "force": s,
-                     "force_libelle": STRENGTH.get(s), "verbe": (m.get("verb") or "").strip()[:80],
-                     "attitude": m.get("stance") if m.get("stance") in STANCE_VALUES else "neutre",
-                     "dossier": m.get("dossier") if m.get("dossier") in slugs else None,
-                     "citation": m["quote"].strip()[:400]})
-    kept.sort(key=lambda m: -m["force"])
-    conn.execute(
-        """INSERT OR REPLACE INTO sub_analysis(doc_id,sub_id,summary,summary_en,matters,rejected,model,prompt,at,error)
-           VALUES(?,?,?,?,?,?,?,?,?,NULL)""",
-        (doc_id, item["id"] if item else None, (out.get("summary") or "").strip(), (out.get("summary_en") or "").strip(),
-         json.dumps(kept, ensure_ascii=False), rejected, llm.EXTRACT_MODEL, PROMPT_VERSION, live.now_iso()))
-    # Une soumission récente de Partie est une prise de position officielle : ses points les plus forts nourrissent
-    # « qui veut quoi » (rubrique à part : positions écrites, pas relevées pendant la COP). Les anciennes
-    # soumissions analysées à la demande restent dans l'analyse sans polluer les positions du moment.
-    conn.execute("DELETE FROM positions WHERE source_kind='soumission' AND doc_id=?", (doc_id,))
-    call = conn.execute("SELECT upcoming FROM sub_calls WHERE id=?", (item["call_id"],)).fetchone() if item else None
-    recent = item is not None and ((item["submitted"] or "") >= AUTO_SINCE or bool(call and call["upcoming"]))
-    if item and item["kind"] == "party" and recent:
-        actor = speaks_for(item)
-        for m in kept[:POSITIONS_PER_DOC]:
-            key = "s|" + hashlib.sha1(f"{doc_id}|{actor}|{_norm(m['citation'])[:120]}".encode()).hexdigest()
-            conn.execute(
-                """INSERT OR IGNORE INTO positions(key,dossier,actor,issue,stance,summary,quote,source_kind,source_label,
-                     source_url,doc_id,said_on,created_at,access) VALUES(?,?,?,?,?,?,?,'soumission',?,?,?,?,?,'public')""",
-                (key, m["dossier"], actor, m["point"], m["attitude"], m["position"], m["citation"],
-                 f"Soumission CCNUCC — {item['entity']} ({item['submitted'] or ''})"[:200], f"/doc/{doc_id}", doc_id,
-                 item["submitted"], live.now_iso()))
-    conn.commit()
-    return analysis(conn, doc_id) or {}
-
-
-def pending_analysis(conn, limit: int = 5) -> list[int]:
-    rows = conn.execute(
-        """SELECT i.doc_id FROM sub_items i JOIN documents d ON d.id=i.doc_id
-           LEFT JOIN sub_analysis a ON a.doc_id=i.doc_id
-           WHERE i.kind='party' AND i.submitted>=? AND d.status='indexed' AND d.access='public'
-             AND (a.doc_id IS NULL OR (a.error IS NOT NULL AND a.at < datetime('now','-1 day')))
-           GROUP BY i.doc_id ORDER BY MAX(i.submitted) DESC LIMIT ?""", (AUTO_SINCE, limit)).fetchall()
-    return [r[0] for r in rows]
-
-
-def analyse_tick(conn, limit: int = 5) -> int:
-    if not llm.enabled():
-        return 0
-    n = 0
-    for doc_id in pending_analysis(conn, limit):
-        try:
-            analyze(conn, doc_id)
-            n += 1
-        except llm.BudgetExceeded:
-            raise
-        except Exception as exc:
-            log(f"analyse {doc_id} : {exc}")
-    if n:
-        map_calls(conn)  # de nouveaux points peuvent rattacher un appel sans règle
-    return n
-
-
 # --- comparaison de deux soumissions -------------------------------------------------------------------------
-
-COMPARE_SYSTEM = """Tu compares les positions de DEUX soumissions à la CCNUCC (A et B), en t'en tenant à ce qu'elles
-disent. Outil indépendant de suivi de la COP31 ; zéro invention.
-
-Étape 1 — points de comparaison : fusionne les points soulevés de A et de B en une seule liste. Deux points qui
-traitent du même enjeu n'en font qu'un ; un point soulevé d'un seul côté est gardé. Si l'un des documents contient
-un enjeu majeur portant une de ses propositions principales et absent des deux listes, ajoute-le.
-
-Étape 2 — pour chaque point :
-- point : l'enjeu en quelques mots (anglais onusien) ;
-- a_position / b_position : ce que dit chacun, une phrase courte en français ("" s'il ne se prononce pas) ;
-- a_force / b_force : force du langage employé par chacun : 0 = ne se prononce pas, 1 = constate, 2 = suggère,
-  3 = demande, 4 = exige. Quand le point correspond à un point soulevé fourni, reprendre SA force (elle a été
-  établie sur une citation vérifiée) ; ne jamais la relever ;
-- relation :
-  « accord » = mêmes demandes ou demandes compatibles ;
-  « partiel » = différence matérielle sans exclusion mutuelle (priorités, portée ou modalités différentes) ;
-  « conflit » = négation directe, exigences mutuellement exclusives, calendriers contradictoires, mécanismes
-    incompatibles (ex. « sortie du charbon d'ici 2030 » / « pas de sortie avant 2040 »). Mettre en garde contre ce
-    que l'autre demande, ou dire qu'il n'en est pas besoin, est aussi un conflit ;
-  « un_seul » = un seul des deux documents prend position ;
-- explication : une phrase en français qui justifie la relation.
-Ne conclus PAS sur l'alignement d'ensemble : il est calculé ensuite par des règles fixes."""
-
-COMPARE_SCHEMA = {
-    "type": "object", "additionalProperties": False, "required": ["points"],
-    "properties": {"points": {"type": "array", "items": {
-        "type": "object", "additionalProperties": False,
-        "required": ["point", "a_position", "b_position", "a_force", "b_force", "relation", "explication"],
-        "properties": {
-            "point": {"type": "string"}, "a_position": {"type": "string"}, "b_position": {"type": "string"},
-            "a_force": {"type": "integer", "enum": [0, 1, 2, 3, 4]},
-            "b_force": {"type": "integer", "enum": [0, 1, 2, 3, 4]},
-            "relation": {"type": "string", "enum": RELATIONS}, "explication": {"type": "string"},
-        }}}},
-}
-
 
 def verdict(points: list[dict]) -> tuple[str, dict[str, Any]]:
     """Indication d'alignement calculée par règles fixes (aucune part laissée au modèle).
@@ -736,13 +542,6 @@ def verdict(points: list[dict]) -> tuple[str, dict[str, Any]]:
     return v, counts
 
 
-def _matters_block(conn, doc_id: int) -> str:
-    a = analysis(conn, doc_id) or {}
-    lines = [f"- [{m['force']} {m['force_libelle']}] {m['point']} : {m['position']} (« {m['citation'][:200]} »)"
-             for m in a.get("points", [])]
-    return "\n".join(lines) or "(aucun point relevé)"
-
-
 def _who(conn, doc_id: int) -> str:
     it = item_for_doc(conn, doc_id)
     if it:
@@ -752,34 +551,6 @@ def _who(conn, doc_id: int) -> str:
         return it["entity"] if group == normalize_actor(it["entity"]) else f"{group} (soumis par {it['entity']})"
     d = conn.execute("SELECT org, title FROM documents WHERE id=?", (doc_id,)).fetchone()
     return (d["org"] or d["title"] or str(doc_id)) if d else str(doc_id)
-
-
-def compare(conn, doc_a: int, doc_b: int, *, force: bool = False) -> dict[str, Any]:
-    """Compare deux soumissions point par point ; verdict par règles fixes. Mis en cache (paire non ordonnée)."""
-    if doc_a == doc_b:
-        raise ValueError("deux documents différents sont nécessaires")
-    lo, hi = sorted((doc_a, doc_b))
-    for d in (lo, hi):
-        analyze(conn, d)
-    stamps = [conn.execute("SELECT at FROM sub_analysis WHERE doc_id=?", (d,)).fetchone()[0] for d in (lo, hi)]
-    # Clé : paire + version + date des deux analyses (une ré-analyse invalide la comparaison).
-    key = f"{lo}|{hi}|{PROMPT_VERSION}|{stamps[0]}|{stamps[1]}"
-    row = None if force else conn.execute("SELECT * FROM sub_comparisons WHERE key=?", (key,)).fetchone()
-    if not row:
-        user = "\n\n".join(
-            f"=== Document {tag} — {_who(conn, d)} (doc {d}) ===\nPoints soulevés :\n{_matters_block(conn, d)}\n\n"
-            f"Texte (début, pour le contexte) :\n<<<\n{_doc_text(conn, d, COMPARE_CHARS)}\n>>>"
-            for tag, d in (("A", lo), ("B", hi)))
-        out = llm.json_call(conn, model=llm.EXTRACT_MODEL, purpose="soumission-comparaison", system=COMPARE_SYSTEM,
-                            user=user, schema=COMPARE_SCHEMA, name="comparaison", max_tokens=8000)
-        pts = [{**p, "a_force": int(p["a_force"]), "b_force": int(p["b_force"])} for p in out.get("points", [])]
-        v, counts = verdict(pts)
-        conn.execute("INSERT OR REPLACE INTO sub_comparisons(key,a_doc,b_doc,points,verdict,counts,model,at) "
-                     "VALUES(?,?,?,?,?,?,?,?)", (key, lo, hi, json.dumps(pts, ensure_ascii=False), v,
-                                                 json.dumps(counts), llm.EXTRACT_MODEL, live.now_iso()))
-        conn.commit()
-        row = conn.execute("SELECT * FROM sub_comparisons WHERE key=?", (key,)).fetchone()
-    return _format_comparison(conn, row, doc_a, doc_b)
 
 
 def cached_comparison(conn, doc_a: int, doc_b: int) -> dict[str, Any] | None:
@@ -830,10 +601,9 @@ def _cached_pair(conn, x: int, y: int) -> bool:
                         (lo, hi, f"{lo}|{hi}|{PROMPT_VERSION}|%")).fetchone() is not None
 
 
-def compare_in_call(conn, doc_id: int, *, max_n: int = 6, parties_only: bool = True,
-                    max_new: int = MAX_NEW_COMPARISONS, compute: bool = False) -> dict[str, Any]:
-    """Compare une soumission avec les autres soumissions (de Parties) du même appel. Les comparaisons déjà en
-    cache passent d'abord ; au plus `max_new` nouvelles (appels IA) par requête, pour rester rapide et sobre."""
+def compare_in_call(conn, doc_id: int, *, max_n: int = 6, parties_only: bool = True) -> dict[str, Any]:
+    """Compare une soumission avec les autres soumissions (de Parties) du même appel : comparaisons déjà en cache
+    (au plus `max_n`) ; les autres paires sont rendues dans `a_comparer`, à qualifier par le LLM du client."""
     item = item_for_doc(conn, doc_id)
     if not item:
         raise ValueError("ce document n'est pas une soumission CCNUCC connue")
@@ -842,26 +612,21 @@ def compare_in_call(conn, doc_id: int, *, max_n: int = 6, parties_only: bool = T
              AND (?=0 OR kind='party') GROUP BY doc_id ORDER BY MAX(submitted) DESC""",
         (item["call_id"], doc_id, int(parties_only))).fetchall()
     others = sorted(others, key=lambda r: not _cached_pair(conn, doc_id, r["doc_id"]))
-    results, skipped, new, todo = [], [], 0, []
+    results, skipped, todo = [], [], []
     for r in others:
-        cached = _cached_pair(conn, doc_id, r["doc_id"])
-        if not cached and not compute:
+        # Lecture du cache seulement : jamais d'appel IA du serveur (paire qualifiée par un client, ou ancienne
+        # comparaison du serveur).
+        c = cached_comparison(conn, doc_id, r["doc_id"])
+        if not c:
             todo.append({"doc_id": r["doc_id"], "auteur": r["entity"]})
             continue
-        if len(results) >= max_n or (not cached and new >= max_new):
+        if len(results) >= max_n:
             skipped.append(r["entity"])
             continue
-        try:
-            new += int(not cached)
-            c = compare(conn, doc_id, r["doc_id"])
-            results.append({"avec": c["b"], "indication": c["indication"], "indication_libelle": c["indication_libelle"],
-                            "regle": c["decompte"].get("regle"),
-                            "conflits": [p["point"] for p in c["points"] if p["relation"] == "conflit"][:5],
-                            "accords": [p["point"] for p in c["points"] if p["relation"] == "accord" and p["central"]][:5]})
-        except llm.BudgetExceeded:
-            raise
-        except Exception as exc:
-            results.append({"avec": {"doc_id": r["doc_id"], "auteur": r["entity"]}, "erreur": str(exc)[:200]})
+        results.append({"avec": c["b"], "indication": c["indication"], "indication_libelle": c["indication_libelle"],
+                        "regle": c["decompte"].get("regle"),
+                        "conflits": [p["point"] for p in c["points"] if p["relation"] == "conflit"][:5],
+                        "accords": [p["point"] for p in c["points"] if p["relation"] == "accord" and p["central"]][:5]})
     call = conn.execute("SELECT * FROM sub_calls WHERE id=?", (item["call_id"],)).fetchone()
     return {"soumission": {"doc_id": doc_id, "auteur": _who(conn, doc_id)},
             "appel": _call_public(call) if call else item["call_id"], "comparaisons": results,
@@ -907,12 +672,6 @@ def resolve_pair_info(conn, a: str, b: str, appel: int | None = None,
     return {"doc_a": pick[0], "doc_b": pick[1], "appel": pick[2], "appels_communs": common}
 
 
-def resolve_pair(conn, a: str, b: str, appel: int | None = None,
-                 dossier: str | None = None) -> tuple[int, int, int | None]:
-    info = resolve_pair_info(conn, a, b, appel, dossier)
-    return info["doc_a"], info["doc_b"], info["appel"]
-
-
 def calls_brief(conn, call_ids: list[int]) -> list[dict[str, Any]]:
     """Appels candidats, en bref : à proposer quand plusieurs conviennent (jamais un choix silencieux)."""
     out = []
@@ -956,11 +715,10 @@ def latest_doc(conn, ref: str, appel: int | None = None) -> int:
 
 
 # --- rattachement des appels aux dossiers de négociation ------------------------------------------------------
-# Sans IA. 1) règles sur titre, objet, thèmes et organes de l'appel (table versionnée ci-dessous, slugs de
+# Sans IA. 1) règles sur titre, objet, thèmes et organes de l'appel (table ci-dessous, slugs de
 # catalog/dossiers.yaml) ; 2) à défaut, dossier majoritaire parmi les points analysés de ses soumissions
 # (part ≥ POINTS_SHARE, au moins POINTS_MIN points) ; 3) un rattachement « manuel » (CLI) prime et n'est jamais écrasé.
 
-RULES_VERSION = "3"
 POINTS_SHARE = 0.4
 POINTS_MIN = 3
 CALL_RULES: list[tuple[str, str, float]] = [
@@ -1118,7 +876,7 @@ def dossier_section(conn, slug: str, *, limit: int = 10, recent_days: int = 365)
     """Rubrique « soumissions » d'un dossier : appels liés (compacts), auteurs pour les appels récents ou de la session,
     alignements déjà calculés."""
     rows = conn.execute(
-        f"""SELECT c.*, m.methode, m.score, COUNT(i.id) n, SUM(i.kind='party') np, MAX(i.submitted) last
+        """SELECT c.*, m.methode, m.score, COUNT(i.id) n, SUM(i.kind='party') np, MAX(i.submitted) last
             FROM sub_call_dossiers m JOIN sub_calls c ON c.id=m.call_id LEFT JOIN sub_items i ON i.call_id=c.id
             WHERE m.dossier=? GROUP BY c.id
             ORDER BY c.upcoming DESC, COALESCE(MAX(i.submitted), c.modified) DESC LIMIT ?""", (slug, limit)).fetchall()
@@ -1262,7 +1020,7 @@ def _side(conn, ref: str, call_ids: set[int] | None, force_members: bool = False
 
 
 def compare_actors(conn, a: str, b: str, *, appel: int | None = None, dossier: str | None = None,
-                   max_new: int = MAX_NEW_COMPARISONS, max_total: int = 12, compute: bool = False) -> dict[str, Any]:
+                   max_total: int = 12) -> dict[str, Any]:
     """Comparaison qui accepte des groupes sans soumission propre. Ordre de repli, chaque étape dite dans la réponse :
     1. soumissions propres sur un appel commun ;
     2. pour un groupe : soumissions de ses SOUS-GROUPES (G77 → AGN, PMA, AOSIS…) et de ses MEMBRES sur un appel
@@ -1318,19 +1076,17 @@ def compare_actors(conn, a: str, b: str, *, appel: int | None = None, dossier: s
 
     pairs = [(x, y) for x in docs(sa, call_a) for y in docs(sb, call_b) if x != y]
     pairs.sort(key=lambda p: not _cached_pair(conn, *p))
-    results, skipped, new, todo = [], [], 0, []
+    results, skipped, todo = [], [], []
     for x, y in pairs:
-        cached = _cached_pair(conn, x, y)
         gap = date_gap(conn, x, y)
-        if not cached and not compute:
+        c = cached_comparison(conn, x, y)  # cache seulement : jamais d'appel IA du serveur
+        if not c:
             todo.append({"a": x, "b": y, "a_auteur": _who(conn, x), "b_auteur": _who(conn, y),
                          **({"ecart_dates": gap} if gap and gap.get("avertissement") else {})})
             continue
-        if len(results) >= max_total or (not cached and new >= max_new):
+        if len(results) >= max_total:
             skipped.append(f"{_who(conn, x)} / {_who(conn, y)}")
             continue
-        new += int(not cached)
-        c = compare(conn, x, y)
         results.append({"a": c["a"], "b": c["b"], "indication": c["indication"],
                         "indication_libelle": c["indication_libelle"], "regle": c["decompte"].get("regle"),
                         "conflits": [p["point"] for p in c["points"] if p["relation"] == "conflit"][:5],

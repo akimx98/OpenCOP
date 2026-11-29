@@ -241,11 +241,6 @@ def read_session(value: str | None) -> tuple[int, int] | None:
         return None
 
 
-def read_cookie(value: str | None) -> int | None:
-    got = read_session(value)
-    return got[0] if got else None
-
-
 def user_from_cookie(conn: sqlite3.Connection, value: str | None) -> dict[str, Any] | None:
     got = read_session(value)
     if not got:

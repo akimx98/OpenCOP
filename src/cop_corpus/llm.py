@@ -1,7 +1,7 @@
 """Appels au modèle de langage (OpenAI), avec suivi de la dépense et plafond.
 
 Règle de confidentialité : seules des sources PUBLIQUES sont envoyées. Les appelants le garantissent
-(positions.py ne traite que des documents `access='public'` ; briefs.py n'envoie jamais les notes internes).
+(positions.py ne traite que des documents `access='public'` ; demo.py ne lit que des documents publics).
 """
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ from typing import Any
 from . import config
 
 EXTRACT_MODEL = config.LLM_EXTRACT_MODEL
-WRITE_MODEL = config.LLM_WRITE_MODEL
 BUDGET_USD = config.LLM_BUDGET_USD
 # Prix publics (USD par million de tokens, entrée / sortie), pour le suivi du plafond.
 PRICES = {"gpt-5.4-mini": (0.75, 4.50), "gpt-5.6-luna": (1.00, 6.00), "gpt-5.4-nano": (0.20, 1.25),
@@ -31,8 +30,8 @@ def enabled() -> bool:
 
 
 def spent(conn) -> float:
-    """Dépense des usages internes (positions, briefs, analyses). La démo publique a ses propres plafonds
-    (demo.py, purpose='demo') : elle ne doit jamais épuiser ce budget-ci."""
+    """Dépense des usages internes du serveur (extraction des positions). La démo publique a ses propres
+    plafonds (demo.py, purpose='demo') : elle ne doit jamais épuiser ce budget-ci."""
     return conn.execute("SELECT COALESCE(SUM(cost),0) FROM llm_usage WHERE purpose NOT LIKE 'demo%'"
                         ).fetchone()[0]
 
@@ -80,8 +79,3 @@ def json_call(conn, *, model: str, purpose: str, system: str, user: str, schema:
     raise RuntimeError(f"appel LLM impossible : {last}")
 
 
-def usage_summary(conn) -> dict[str, Any]:
-    rows = conn.execute(
-        """SELECT model, purpose, COUNT(*) n, SUM(input_tokens) tin, SUM(output_tokens) tout, SUM(cost) cost
-           FROM llm_usage GROUP BY model, purpose ORDER BY cost DESC""").fetchall()
-    return {"depense_usd": round(spent(conn), 3), "plafond_usd": BUDGET_USD, "detail": [dict(r) for r in rows]}

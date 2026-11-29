@@ -614,7 +614,6 @@ META_OWNERS: dict[str, str] = {
     "signup_open": "auth", "signup_max": "auth",
     "mail_allow": "mailin",
     "digest_slot": "digest", "digest_last:": "digest",
-    "brief_slot": "briefs",
     "pav_ext:": "pavillons", "pav_synced_at": "pavillons",
     "agenda_planner_built": "agenda", "agenda_planner_at": "agenda", "agenda_seors_auto": "agenda",
     "agenda_seors_at": "agenda", "agenda_unfccc_at": "agenda", "agenda_platform_at": "agenda",

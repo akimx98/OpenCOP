@@ -1,7 +1,6 @@
 """Démo publique « Essayer » : lecture seule, documents publics seulement, citations vérifiées, HTML sûr, quotas."""
 
 import importlib
-from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -58,7 +57,7 @@ def test_quote_check_and_safe_html(env):
     assert "S9" not in out["html"]                 # référence inventée : ignorée
     assert "<b>bold</b>" in out["html"] and "<i>it</i>" in out["html"]
     assert out["order"] == ["S1"]
-    assert demo.quote_found("pursue domestic mitigation … of such contributions", refs.sources["S1"]["text"])
+    assert demo.quote_status("pursue domestic mitigation … of such contributions", refs.sources["S1"]["text"]) == "ok"
 
 
 def test_quota_per_session_and_budget(env, monkeypatch):
@@ -155,11 +154,10 @@ def test_signed_links_follow_access(env):
 
 
 def test_accounts_have_a_daily_limit_per_account_not_per_ip(env, monkeypatch):
-    """Compte : une limite par compte et par jour (relevée jusqu'à la fin de la COP), ni par session ni par IP."""
+    """Compte : une limite par compte et par jour, ni par session ni par IP."""
     from cop_corpus import demo
 
     conn = env
-    monkeypatch.setattr(demo, "BOOST_UNTIL", None)          # après la COP : 3 par jour
     user = {"id": 42}
     for i in range(3):
         assert demo.quota(conn, "a" * 20, "4.4.4.4", user)["remaining"] == 3 - i
@@ -169,26 +167,12 @@ def test_accounts_have_a_daily_limit_per_account_not_per_ip(env, monkeypatch):
     for _ in range(demo.PER_IP_DAY + 5):
         demo.save(conn, question="q?", lang="fr", session="c" * 20, ip="4.4.4.4", user=None, payload={"cost": 0})
     assert demo.quota(conn, None, "4.4.4.4", {"id": 43})["remaining"] == 3
-    monkeypatch.setattr(demo, "BOOST_UNTIL", datetime.now(timezone.utc) + timedelta(days=1))
-    assert demo.account_limit() == demo.BOOST_PER_ACCOUNT_DAY
-    assert demo.quota(conn, None, "4.4.4.4", user)["remaining"] == demo.BOOST_PER_ACCOUNT_DAY - 3
-
-
-def test_boost_date_without_timezone_is_antalya(monkeypatch):
-    from cop_corpus import config, demo
-
-    monkeypatch.setattr(config, "DEMO_BOOST_UNTIL", "2026-11-21T23:59:59")
-    d = demo._boost_until()
-    assert d.utcoffset() == timedelta(hours=3)
-    assert demo.boost_active(datetime(2026, 11, 21, 20, 0, tzinfo=timezone.utc))
-    assert not demo.boost_active(datetime(2026, 11, 21, 21, 0, tzinfo=timezone.utc))
 
 
 def test_conversations_belong_to_their_account_and_deleting_keeps_the_count(env, monkeypatch):
     from cop_corpus import demo
 
     conn = env
-    monkeypatch.setattr(demo, "BOOST_UNTIL", None)
     me, other = {"id": 50}, {"id": 51}
     cid = demo.conv_create(conn, me["id"], "Où en est la finance ?")
     for q in ("Où en est la finance ?", "Et l'UE ?"):

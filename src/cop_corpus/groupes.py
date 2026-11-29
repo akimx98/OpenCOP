@@ -45,8 +45,6 @@ VARIANTES = {
     "cook islands": "COK", "niue": "NIU", "european union": None,
 }
 
-UNFCCC_PAGE = "https://unfccc.int/process-and-meetings/parties-non-party-stakeholders/parties/party-groupings"
-
 
 def log(msg: str) -> None:
     print(f"[groupes] {msg}", file=sys.stderr, flush=True)

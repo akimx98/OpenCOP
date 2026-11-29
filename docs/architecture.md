@@ -13,7 +13,7 @@ Indexation et présentation publique (ce qu'il faut mettre à jour quand on ajou
 ```
 sources publiques (ODS/ONU, portail des soumissions CCNUCC, EUR-Lex, Conseil UE, GIEC, PNUE, ENB, Carbon Brief,
 cop31.tr, OWID…) + lettres d'information reçues sur veille@
-   │  worker : veille documentaire, veille en direct (textes, positions, briefs), soumissions, groupes, pavillons
+   │  worker : veille documentaire, veille en direct (textes, positions), soumissions, groupes, pavillons
    ▼
 data/cop.sqlite3 (une seule base SQLite : FTS5 + vecteurs en mémoire)
    │
@@ -72,8 +72,8 @@ sa date et « non adopté » ; un niveau 5 ne dément pas un niveau 1–3 ; rien
 | Corpus | `ingest.py`, `extract.py`, `search.py`, `embed.py` | `documents` (reçu SHA-256, niveau, lignée de versions, accès), `passages` + `passages_fts`, `vectors`, `url_state`, `fetch_log`, `source_state` |
 | Données chiffrées | `data.py` | `emissions` (Our World in Data ; sert aussi de table pays → ISO3) |
 | Utilisateurs et alertes | `auth.py`, `alerts.py`, `telegram.py` | `users`, `login_codes`, `subscriptions`, `notifications`, `meta` |
-| Négociations en direct | `live.py`, `positions.py`, `briefs.py` | `live_texts` (index Carbon Brief), `dossier_status`, `positions`, `extraction_log`, `social_posts`, `field_notes` (notes de terrain, saisie retirée), `briefs`, `dossier_follows`, `llm_usage` |
-| Soumissions officielles | `soumissions.py` | `sub_calls`, `sub_items` (dont ISO3 de l'auteur), `sub_actors`, `sub_call_dossiers`, `sub_analysis`, `sub_comparisons` |
+| Négociations en direct | `live.py`, `positions.py` | `live_texts` (index Carbon Brief), `dossier_status`, `positions`, `extraction_log`, `social_posts`, `field_notes` (notes de terrain : plus lues ni écrites, gardées ; effacées avec le compte), `briefs` (briefs IA retirés le 29/11/2026 : table orpheline, gardée), `dossier_follows`, `llm_usage` |
+| Soumissions officielles | `soumissions.py` | `sub_calls`, `sub_items` (dont ISO3 de l'auteur), `sub_actors`, `sub_call_dossiers`, `sub_analysis` (analyses du serveur jusqu'au 17/11/2026 : lues, plus écrites), `sub_comparisons` |
 | Groupes de négociation | `groupes.py` + `catalog/groupes.yaml` | `grp_groups`, `grp_members` |
 | Programme et pavillons | `agenda.py`, `pavillons.py`, `pavillons_ext.py` | `agenda_events`, `agenda_overview`, `pav_events` + `pav_fts` |
 | Courrier entrant | `mailin.py` | `mail_inbox` |
@@ -142,8 +142,9 @@ officielles (G77, AOSIS, présidence COP31, DG CLIMA), pas la presse généralis
 gardées seulement si la citation figure mot pour mot dans la source ; extraction section par section (lots de
 9 000 caractères) ; documents de l'ENB lus quelle que soit leur voie d'entrée (`positions.POSITION_ORGS`) : l'ENB
 attribue chaque intervention (« the EU, supported by NORWAY, opposed by SAUDI ARABIA ») et c'est la seule source
-publique des positions de l'UE par point de l'ordre du jour, qui ne publie pas ces interventions ; briefs IA par dossier à
-7 h et 19 h, désactivés par défaut (`COP_BRIEFS`). Étape de chaque texte, sans IA (`live.text_stage`) : projet,
+publique des positions de l'UE par point de l'ordre du jour, qui ne publie pas ces interventions. Les briefs IA par
+dossier (désactivés depuis le 17/11/2026) sont retirés ; la commande Telegram `/brief` envoie le récapitulatif sans IA
+(`digest.render`). Étape de chaque texte, sans IA (`live.text_stage`) : projet,
 proposé pour adoption (document L), adopté (titre ou cote de décision) ; elle figure dans les alertes.
 
 ### Mes sujets, alertes et récapitulatif
@@ -153,7 +154,7 @@ Un sujet = un dossier suivi (`dossier_follows`) ou une requête par mots-clés (
 crochets, changements), comptes rendus et lettres qui en parlent, documents signalés. Elle sert à la page « My topics »,
 à l'outil `nouveautes(mes_sujets=true)` et au récapitulatif Telegram de 7 h et 19 h (`digest.py`, rien de neuf → pas
 de message, question toute prête pour le LLM de l'utilisateur en fin de message). Le dépôt de documents par les
-contributeurs (site, Telegram, `depot-<code>@`) et les notes de terrain sont retirés.
+contributeurs (site, Telegram, `depot-<code>@`) et les notes de terrain (saisie et lecture) sont retirés.
 
 ### Calendrier
 
@@ -165,7 +166,7 @@ sujets et alias des dossiers suivis). Sans IA.
 
 API JSON publique du portail `submissions.unfccc.int` (≈670 appels, ≈8 500 dépôts depuis 2015). Chaque fichier
 devient un document (`soumission` ou `declaration`, cote `UNFCCC-SUB/<id>`, Partie → niveau 2, observateur → 5).
-Le stock historique est tenu à l'écart : exclu par défaut de `rechercher`, des nouveautés, des briefs et des
+Le stock historique est tenu à l'écart : exclu par défaut de `rechercher`, des nouveautés et des
 alertes s'il a été déposé il y a plus de 14 jours ; seules les soumissions de 2026 sont vectorisées.
 
 - **Analyse et comparaison par le LLM du client** (coût porté par l'abonnement de l'utilisateur, aucun appel IA du
@@ -180,9 +181,10 @@ alertes s'il a été déposé il y a plus de 14 jours ; seules les soumissions d
   partiellement ; sinon alignées. Le résultat est gardé en cache (`model='client'`) : alignements des dossiers et
   matrice. « Contre tout l'appel » et le mode « membres d'un groupe » ne calculent rien : ils renvoient les
   comparaisons en cache et les paires à comparer.
-- **Analyse par le serveur** (`soumissions.analyze` / `compare`, modèle `COP_LLM_EXTRACT_MODEL`) : seulement en ligne
-  de commande (`cop soumissions analyser|comparer`) ou en tâche de fond si `COP_SUB_AUTO_ANALYSE=1` ; ses points
-  les plus forts (6 par soumission récente de Partie) alimentent `positions` (rubrique « positions écrites »).
+- **Plus d'analyse par le serveur** (retirée le 29/11/2026) : les analyses et comparaisons qu'il a faites jusqu'au
+  17/11/2026 (`sub_analysis`, positions `source_kind='soumission'` de la rubrique « positions écrites ») restent lues
+  telles quelles ; une paire déjà comparée est toujours lue dans le cache (`soumissions.cached_comparison`), jamais
+  recalculée. Téléchargement : soumissions déposées depuis `COP_SUB_EMBED_SINCE` d'abord, puis le stock.
 - **Acteurs** : un seul résolveur, `positions.normalize_actor` (alias FR/EN, sigles), égalité stricte (« Mali »
   ≠ « Somalia ») ; une Partie qui soumet au nom d'un groupe est attribuée au groupe.
 - **Lien dossier ↔ appels** (sans IA) : règles `CALL_RULES` sur le point de l'ordre du jour puis le titre, thèmes
@@ -224,7 +226,7 @@ par famille d'outils ; le détail est dans la description de chaque outil. Un te
 | `donnees` | chiffres d'émissions |
 | `glossaire` | sigles et notions |
 | `dossiers` | vue d'ensemble des dossiers ; `textes=true` : derniers textes annoncés |
-| `dossier` | un dossier : état, textes, brief, positions, positions écrites, soumissions liées, notes |
+| `dossier` | un dossier : état, textes, positions, positions écrites, soumissions liées |
 | `positions` | qui veut quoi (acteur, dossier, période) ; `divisions=true` : clivages internes d'un groupe (sous-groupes, membres) et alliés hors groupe ; `compact`, `limite` + `decalage` (pagination) |
 | `soumissions` | appels, qui a soumis quoi, par dossier ou par groupe ; `document=` : analyse |
 | `comparer_soumissions` | comparaison de deux acteurs (repli : sous-groupes et membres, puis dernière soumission ; écart de dates signalé ; appels candidats listés), ou contre tout un appel ; `acteurs=` : matrice (cache) |
@@ -267,12 +269,10 @@ de sortie (ceux-ci sont dans les descriptions d'outils, toujours à jour).
 | Récapitulatif de mes sujets (Telegram, sans IA) | `worker.digest` → `digest.run` | 7 h et 19 h, heure d'Antalya |
 | Textes de session (index Carbon Brief, fiches suivantes de docs.unfccc.int en secours, récupération, alertes) | `live_worker` | 5 min |
 | Bluesky, extraction des positions | `live_worker` | 10 min |
-| Analyse des soumissions de Parties récentes (si `COP_SUB_AUTO_ANALYSE=1`) | `live_worker` | 10 min (5 par passage) |
 | État des dossiers, positions de référence Carbon Brief | `live_worker` | 1 h |
 | Programme (planner), pavillons | `live_worker` | 6 h |
 | Relevé SEORS par requête ordinaire (`agenda.sync_seors` : s'arrête sur l'anti-bot tant que l'adresse du serveur n'est pas autorisée par la CCNUCC) | `live_worker` | 1 h |
 | Groupes de négociation | `live_worker` | 24 h |
-| Briefs par dossier (si `COP_BRIEFS=1`) | `live_worker` | 7 h et 19 h |
 | Bot Telegram, courrier entrant | fils dédiés | en continu |
 | Chien de garde du worker (`watchdog.check(…, "worker")`) : battements de chaque boucle (y compris `hb:app` et `hb:app-boucle` : site mort ou boucle d’événements figée), documents bloqués en attente, curseur des alertes, récapitulatif manqué, sources sans succès depuis 24 h, mémoire du worker et disque. Écrit seul `watchdog_state:worker`, `watchdog_pending`, `watchdog_check:worker` ; supprime l’ancien `watchdog_state` | fil dédié `garde` (`watchdog.run_forever("worker")`), indépendant de la veille | 5 min ; état écrit avant toute annonce ; bloquant → Telegram admin (à défaut e-mail), rappel toutes les 30 min, puis « rétabli » ; dégradé → 1 message par jour |
 | Chien de garde du site (`watchdog.app_issues`) : deux clés seulement, `worker` (bloquant : `watchdog_check:worker` plus vieux que 3 × 5 min) et `mem:app` (dégradé) ; arrêt anormal du site au démarrage ; battements `hb:app`, `hb:app-boucle`. Écrit seul `watchdog_state:app`, `watchdog_check:app` ; `/healthz/deep` en lecture | fil `watchdog` du site | 5 min ; mêmes règles d’envoi |
@@ -282,11 +282,11 @@ de sortie (ceux-ci sont dans les descriptions d'outils, toujours à jour).
 
 **Hors session** (`COP_SESSION=0`, défaut depuis le 27/11/2026 ; fréquences ci-dessus = en session) :
 - `live_worker` (`live_worker.OFF`) : textes de session, état des dossiers, programme, pavillons 24 h ; Bluesky et
-  positions 6 h ; groupes 7 jours ; SEORS jamais ; analyse des soumissions inchangée.
+  positions 6 h ; groupes 7 jours ; SEORS jamais.
 - Sources du catalogue : au plus une relève toutes les 360 min (`worker._due`, plancher appliqué sans toucher aux
   fichiers du catalogue).
 - Soumissions : index du portail relu au plus une fois par 24 h ; téléchargements inchangés.
-- Telegram : aucun message aux utilisateurs (alertes de sujets, nouveaux textes, récapitulatif, briefs), pas de fil
+- Telegram : aucun message aux utilisateurs (alertes de sujets, nouveaux textes, récapitulatif), pas de fil
   du bot ; les notifications restent en base (page « Mes sujets », outil `nouveautes`). Administrateurs : seules les
   alertes bloquantes du chien de garde et leur « rétabli » partent (repli e-mail inchangé) ; dégradé, rapports de
   `monitor.report` et courrier en attente sont seulement enregistrés (`error_events`, `/admin/courrier`).
@@ -323,22 +323,17 @@ tableau couvre toutes les variables lues.
 | `COP_DEMO_KEEP_DAYS` | 90 | jours de conservation des questions de la démo « Essayer » |
 | `COP_DEMO` | 1 | 0 = démo publique « Essayer » (/try) désactivée ; active seulement si une clé OpenAI est posée |
 | `COP_DEMO_MODEL`, `COP_DEMO_EFFORT` | `gpt-6.1-terra`, `low` | modèle des questions sur le site, /try et /ask (API Responses, outils MCP en lecture seule, documents publics seulement) |
-| `COP_DEMO_PER_SESSION`, `COP_DEMO_PER_IP_DAY`, `COP_DEMO_PER_ACCOUNT_DAY` | 3, 20, 3 | invités : questions par visiteur et par adresse IP et par jour ; comptes : questions par jour (jour d'Antalya), hors période renforcée |
-| `COP_DEMO_BOOST_UNTIL`, `COP_DEMO_BOOST_PER_ACCOUNT_DAY` | `2026-11-21T23:59:59+03:00`, 40 | fin de COP : questions par compte et par jour jusqu'à cette date (sans fuseau : heure d'Antalya), puis retour à `COP_DEMO_PER_ACCOUNT_DAY` — **échu** depuis le 22/11/2026 (sans effet) |
+| `COP_DEMO_PER_SESSION`, `COP_DEMO_PER_IP_DAY`, `COP_DEMO_PER_ACCOUNT_DAY` | 3, 20, 3 | invités : questions par visiteur et par adresse IP et par jour ; comptes : questions par jour (jour d'Antalya) |
 | `COP_DEMO_DAILY_USD`, `COP_DEMO_ACCOUNT_DAILY_USD`, `COP_DEMO_BUDGET_USD` | 10, 40, 150 | plafonds de dépense : par jour pour les invités (`purpose='demo'`), par jour pour les comptes (`'demo-account'`), au total pour les deux ; distincts de `COP_LLM_BUDGET_USD` qu'ils n'entament pas |
-| `COP_LLM_EXTRACT_MODEL`, `COP_LLM_WRITE_MODEL` | `gpt-5.4-mini`, `gpt-5.6-luna` | extraction et analyses ; briefs |
+| `COP_LLM_EXTRACT_MODEL` | `gpt-5.4-mini` | extraction des positions |
 | `COP_LLM_BUDGET_USD` | 30 | plafond de dépense cumulée |
-| `COP_SESSION` | 0 | 1 = session de négociation (COP, SB) : rythmes de collecte de la conférence, Telegram complet (alertes, nouveaux textes, récapitulatif, briefs, bot), toutes les alertes admin ; 0 = hors session (§6). **À passer à 1 pour la prochaine session** |
-| `COP_LIVE` | 1 | 0 = pas de veille en direct (textes, positions, briefs, programme, pavillons, groupes, analyses) |
+| `COP_SESSION` | 0 | 1 = session de négociation (COP, SB) : rythmes de collecte de la conférence, Telegram complet (alertes, nouveaux textes, récapitulatif, bot), toutes les alertes admin ; 0 = hors session (§6). **À passer à 1 pour la prochaine session** |
+| `COP_LIVE` | 1 | 0 = pas de veille en direct (textes, positions, programme, pavillons, groupes) |
 | `COP_LIVE_SINCE`, `COP_LIVE_UNDATED_SINCE` | 2026-11-01, 2026-11-07T18:00Z | sources prises pour l'extraction des positions |
-| `COP_BRIEFS` | 0 | 1 = briefs IA par dossier (Telegram, page dossier, outil `dossier`) ; 0 = désactivés et masqués |
 | `COP_WATCHDOG` | 1 | 0 = pas de fil de surveillance dans le site (battements, blocages, `/healthz/deep`) ; le worker vérifie toujours |
-| `COP_BRIEF_HOURS` | 7,19 | heures des briefs, s'ils sont activés (fuseau `COP_TZ`) |
-| `COP_SUB` | 1 | 0 = ni collecte ni analyse des soumissions |
-| `COP_SUB_AUTO_ANALYSE` | 0 | 1 = analyser en tâche de fond les soumissions de Parties récentes (sinon à la demande seulement) |
-| `COP_SUB_ANALYSE_SINCE` | 2026-01-01 | analyse automatique (si activée) des soumissions de Parties déposées depuis |
+| `COP_SUB` | 1 | 0 = pas de collecte des soumissions |
 | `COP_SUB_PER_TICK` | 60 | fichiers de soumissions téléchargés par passage |
-| `COP_SUB_EMBED_SINCE` | 2026-01-01 | soumissions vectorisées seulement depuis cette date |
+| `COP_SUB_EMBED_SINCE` | 2026-01-01 | soumissions vectorisées seulement depuis cette date, et téléchargées avant le stock |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_NAME` | vide | bot Telegram |
 | `COP_TELEGRAM_RESTRICTED_SNIPPETS` | 0 | 1 = titres et extraits des documents internes dans Telegram |
 | `COP_TZ`, `COP_DIGEST_HOURS` | `Europe/Istanbul`, 7,19 | fuseau de la COP, heures du récapitulatif Telegram |
@@ -350,19 +345,21 @@ tableau couvre toutes les variables lues.
 ## 8. Confidentialité
 
 - Documents internes (`acces='restreint'`) : visibles des seuls contributeurs ; jamais envoyés à l'API
-  d'embeddings (sauf `COP_EMBED_RESTRICTED=1`), ni à un modèle de langage (analyse, positions, briefs) ;
+  d'embeddings (sauf `COP_EMBED_RESTRICTED=1`), ni à un modèle de langage (extraction des positions, démo) ;
   titres et extraits masqués dans Telegram par défaut.
-- Notes de terrain : saisie retirée ; les notes existantes restent restreintes, jamais envoyées à un modèle.
+- Notes de terrain : saisie et lecture retirées ; la table reste (restreinte, jamais envoyée à un modèle) et les
+  notes d'un compte sont effacées avec lui.
 - Personne ne dépose plus de document par le site, Telegram ou le courrier ; un administrateur peut déposer le PDF
   d'un texte de session bloqué par un anti-bot (onglet « Session texts » de la base de données).
 - Aucune coordonnée personnelle n'est conservée dans les programmes (intervenants : noms tels que publiés).
 
 ## 9. Coûts
 
-- Modèle de langage : plafond global `COP_LLM_BUDGET_USD` (30 $ par défaut), suivi dans `llm_usage`
-  (`llm.usage_summary`). Côté serveur, le modèle sert aux tâches de fond qui tournent sans utilisateur : briefs
-  par dossier (`gpt-5.6-luna`, ≈ 3 $ sur la première semaine ; désactivés depuis le 17/11, `COP_BRIEFS=0`) et extraction des positions dans les comptes rendus
-  (`gpt-5.4-mini`, ≈ 2 $). `COP_LLM=0` les coupe : la clé ne sert plus qu'aux embeddings. Les analyses et
+- Modèle de langage : plafond global `COP_LLM_BUDGET_USD` (30 $ par défaut), suivi dans `llm_usage`. Côté serveur,
+  hors démo, le modèle ne sert plus qu'à l'extraction des positions dans les comptes rendus (`gpt-5.4-mini`, ≈ 2 $ ;
+  `purpose` `positions` et `positions-bluesky`, liste fermée testée : `tests/test_code_mort.py`). Les briefs par
+  dossier (`gpt-5.6-luna`, ≈ 3 $ sur la première semaine) et l'analyse des soumissions par le serveur sont retirés.
+  `COP_LLM=0` coupe l'extraction : la clé ne sert plus qu'aux embeddings et à la démo. Les analyses et
   comparaisons de soumissions demandées par MCP sont faites par le LLM du client (aucun coût serveur).
 - Embeddings : `text-embedding-3-small` (512 dimensions), documents publics seulement ; vecteurs gardés en mémoire
   dans chaque processus (≈ 200 000 vecteurs aujourd'hui).

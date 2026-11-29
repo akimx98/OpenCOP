@@ -44,7 +44,7 @@ def test_periodes_du_direct(monkeypatch):
     from cop_corpus import config, live_worker
 
     assert live_worker.periods() == {"seors": 3600, "texts": 300, "social": 600, "positions": 600,
-                                     "reference": 3600, "agenda": 21600, "pavillons": 21600, "soumissions": 600,
+                                     "reference": 3600, "agenda": 21600, "pavillons": 21600,
                                      "groupes": 86400}   # en session : inchangé
     monkeypatch.setattr(config, "SESSION", False)
     off = live_worker.periods()
@@ -56,7 +56,7 @@ def test_periodes_du_direct(monkeypatch):
 
 def _fake_live(monkeypatch):
     """Remplace les relevés du direct par des enregistreurs ; renvoie la liste des tâches lancées et des `send`."""
-    from cop_corpus import agenda, briefs, docs_unfccc, groupes, live, llm, pavillons, positions
+    from cop_corpus import agenda, docs_unfccc, groupes, live, llm, pavillons, positions
 
     ran, sends = [], []
     rec = lambda name, value=None: (lambda *a, **k: ran.append(name) or value)  # noqa: E731
@@ -76,7 +76,6 @@ def _fake_live(monkeypatch):
     monkeypatch.setattr(live, "notify_retrieved", lambda conn, send: sends.append(send) or 0)
     monkeypatch.setattr(live, "sync_bluesky", rec("social", 0))
     monkeypatch.setattr(groupes, "sync", rec("groupes", {}))
-    monkeypatch.setattr(briefs, "run_slot", rec("briefs", 0))
     monkeypatch.setattr(llm, "enabled", lambda: True)
     for mod in (live, agenda, pavillons, groupes):
         monkeypatch.setattr(mod, "log", lambda *a: None)
@@ -86,12 +85,11 @@ def _fake_live(monkeypatch):
 def test_direct_hors_session_espace_et_muet(env, hors, monkeypatch):  # noqa: F811
     from cop_corpus import config, live_worker, telegram
 
-    monkeypatch.setattr(config, "BRIEFS", True)
     ran, sends = _fake_live(monkeypatch)
     last: dict[str, float] = {}
     t0 = 1_800_000_000.0
     live_worker.tick(env, None, last, now=t0)
-    assert "seors" not in ran and "briefs" not in ran                 # jamais hors session
+    assert "seors" not in ran                                         # jamais hors session
     assert {"reference", "agenda", "pavillons", "texts", "social", "positions", "groupes"} <= set(ran)
     assert sends and all(s is live_worker._silent for s in sends)      # textes marqués, aucun Telegram
     ran.clear()
@@ -109,7 +107,7 @@ def test_direct_hors_session_espace_et_muet(env, hors, monkeypatch):  # noqa: F8
     monkeypatch.setattr(config, "SESSION", True)
     ran.clear(), sends.clear()
     live_worker.tick(env, None, {}, now=t0)
-    assert "seors" in ran and "briefs" in ran and sends and all(s is telegram.send for s in sends)
+    assert "seors" in ran and sends and all(s is telegram.send for s in sends)
 
 
 # --- critère 3 : sources du catalogue ---------------------------------------------------------------------------------

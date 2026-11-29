@@ -23,7 +23,6 @@ Problème résolu → message « rétabli ». `status()` sert aussi /healthz/dee
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import sqlite3
 import sys

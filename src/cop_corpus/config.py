@@ -68,9 +68,8 @@ MAIL_PROVIDER = os.environ.get("COP_MAIL_PROVIDER", "").strip().lower()   # rese
 MAIL_API_KEY = os.environ.get("COP_MAIL_API_KEY", "").strip()
 MAIL_FROM = os.environ.get("COP_MAIL_FROM", f"OpenCOP <noreply@{MAIL_DOMAIN}>")
 
-# --- Modèle de langage (positions, briefs, analyses de soumissions ; sources publiques seulement) --------------------
+# --- Modèle de langage (extraction des positions ; sources publiques seulement) --------------------------------------
 LLM_EXTRACT_MODEL = os.environ.get("COP_LLM_EXTRACT_MODEL", "gpt-5.4-mini")
-LLM_WRITE_MODEL = os.environ.get("COP_LLM_WRITE_MODEL", "gpt-5.6-luna")
 LLM_BUDGET_USD = float(os.environ.get("COP_LLM_BUDGET_USD", "30"))
 
 
@@ -82,10 +81,6 @@ DEMO_PER_IP_DAY = int(os.environ.get("COP_DEMO_PER_IP_DAY", "20"))            # 
 DEMO_PER_ACCOUNT_DAY = int(os.environ.get("COP_DEMO_PER_ACCOUNT_DAY", "3"))  # par compte connecté et par jour
 DEMO_DAILY_USD = float(os.environ.get("COP_DEMO_DAILY_USD", "10"))           # plafond quotidien, invités
 DEMO_BUDGET_USD = float(os.environ.get("COP_DEMO_BUDGET_USD", "150"))        # plafond total (invités + comptes)
-# Fin de COP : les comptes gratuits travaillent sur le site, avec bien plus de questions, jusqu'à une date donnée
-# (heure d'Antalya). Ensuite, retour automatique à DEMO_PER_ACCOUNT_DAY.
-DEMO_BOOST_UNTIL = os.environ.get("COP_DEMO_BOOST_UNTIL", "2026-11-21T23:59:59+03:00")
-DEMO_BOOST_PER_ACCOUNT_DAY = int(os.environ.get("COP_DEMO_BOOST_PER_ACCOUNT_DAY", "40"))
 DEMO_ACCOUNT_DAILY_USD = float(os.environ.get("COP_DEMO_ACCOUNT_DAILY_USD", "40"))  # plafond quotidien, comptes
 
 DEMO_KEEP_DAYS = int(os.environ.get("COP_DEMO_KEEP_DAYS", "90"))             # questions de la démo gardées (lien de partage)
@@ -115,12 +110,9 @@ LIVE = os.environ.get("COP_LIVE", "1") != "0"                       # fil de la 
 LIVE_SINCE = os.environ.get("COP_LIVE_SINCE", "2026-11-01")         # positions : sources publiées depuis
 LIVE_UNDATED_SINCE = os.environ.get("COP_LIVE_UNDATED_SINCE", "2026-11-07T18:00:00Z")  # … ou reçues depuis (sans date)
 WATCHDOG = os.environ.get("COP_WATCHDOG", "1") != "0"   # chien de garde (battements, blocages, alertes admin)
-BRIEFS = os.environ.get("COP_BRIEFS", "0") == "1"   # briefs IA par dossier (7 h / 19 h) ; désactivés par défaut
-BRIEF_HOURS = [int(h) for h in os.environ.get("COP_BRIEF_HOURS", "7,19").split(",") if h.strip()]
 
 # --- Soumissions officielles (portail CCNUCC) ------------------------------------------------------------------------
-SUB = os.environ.get("COP_SUB", "1") != "0"                         # collecte et analyse
-SUB_AUTO_ANALYSE = os.environ.get("COP_SUB_AUTO_ANALYSE", "0") == "1"  # 1 = analyser en tâche de fond (coût IA)
-SUB_ANALYSE_SINCE = os.environ.get("COP_SUB_ANALYSE_SINCE", "2026-01-01")   # analyse auto. des Parties depuis
+SUB = os.environ.get("COP_SUB", "1") != "0"                         # collecte
 SUB_PER_TICK = int(os.environ.get("COP_SUB_PER_TICK", "60"))        # fichiers téléchargés par passage
-SUB_EMBED_SINCE = os.environ.get("COP_SUB_EMBED_SINCE", "2026-01-01").replace("'", "")  # vectorisées depuis
+# Soumissions déposées depuis cette date : vectorisées, et téléchargées avant le stock (soumissions.harvest_tick).
+SUB_EMBED_SINCE = os.environ.get("COP_SUB_EMBED_SINCE", "2026-01-01").replace("'", "")

@@ -8,7 +8,7 @@ import csv
 import io
 from typing import Any
 
-from . import db, fetch, ingest
+from . import fetch, ingest
 
 OWID_URL = "https://raw.githubusercontent.com/owid/co2-data/master/owid-co2-data.csv"
 INDICATORS = {
