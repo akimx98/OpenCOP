@@ -32,7 +32,7 @@ MAIL_KEY = os.environ.get("COP_MAIL_KEY", _CERTS + ".key")
 MAIL_MAX_MB = float(os.environ.get("COP_MAIL_MAX_MB", "40"))
 # Clé de signature des cookies et liens. Obligatoire en production.
 SECRET = os.environ.get("COP_SECRET", "dev-secret-change-me")
-SOURCE_URL = os.environ.get("COP_SOURCE_URL", "https://github.com/akimx98/RAG_cop_climat")   # dépôt public du code (licence MIT)
+SOURCE_URL = os.environ.get("COP_SOURCE_URL", "https://github.com/akimx98/OpenCOP")   # dépôt public du code (licence MIT)
 CONTACT_EMAIL = os.environ.get("COP_CONTACT_EMAIL", "")   # destinataire du formulaire de contact (jamais affiché)
 
 USER_AGENT = os.environ.get(

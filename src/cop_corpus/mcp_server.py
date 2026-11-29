@@ -877,7 +877,7 @@ def etat_corpus() -> dict[str, Any]:
     conn = db.get()
     out = search.stats(conn)
     out["consignes_clients"] = {"version": CLIENT_VERSION, "mise_a_jour": f"{config.PUBLIC_BASE}/connect",
-                                "claude_code": "/plugin marketplace add akimx98/RAG_cop_climat ; "
+                                "claude_code": "/plugin marketplace add akimx98/OpenCOP ; "
                                                "/plugin marketplace update cop31"}
     out["sources_surveillees"] = [dict(r) for r in conn.execute(
         "SELECT source_id, last_run, last_result FROM source_state ORDER BY last_run DESC LIMIT 25")]
