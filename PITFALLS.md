@@ -49,6 +49,12 @@ incident ou chaque constat bloquant de revue ; on n'en retire que si le code ren
 - **Un sous-processus PyMuPDF pèse ≈ 245 Mo** (modèle de mise en page). Il compte dans la limite du conteneur ;
   le tueur OOM du cgroup tue le plus gros processus, souvent le parent. → Jamais d'extraction de PDF dans le site ;
   une seule à la fois dans le worker.
+- **Vider un cache Python ne rend pas la mémoire au système.** Un tour de frises monte le worker de 27 à 103 Mo
+  d'anon ; après `_CACHE.clear()` + `gc.collect()`, toujours 98–103 Mo (glibc garde 36 Mo libres dans ses arènes,
+  une par fil) ; `malloc_trim(0)` en rend ≈ 30 Mo en 6 ms (mesuré le 29/11). Les pics de fils différents
+  s'additionnent sans jamais redescendre (worker 90 → 357 Mo en 32 h, #33). → Après un tour lourd du worker :
+  `memoire.rendre(nom)` ; arènes limitées à 2 au démarrage (`memoire.limiter_arenes`). Mesurer un gain par `anon`
+  avant/après le trim, pas par la taille des caches.
 
 ## Boucle d'événements du site
 

@@ -9,7 +9,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import alerts, catalog, config, db, embed, fetch, ingest, monitor, telegram, watchdog
+from . import alerts, catalog, config, db, embed, fetch, ingest, memoire, monitor, telegram, watchdog
 
 
 OFF_MINUTES = 360   # hors session : aucune source relevée plus d'une fois toutes les 6 h (catalogue inchangé)
@@ -41,6 +41,7 @@ def watch_once(conn, client: fetch.Client) -> int:
         except Exception as exc:
             monitor.report("worker : embeddings", exc, conn=conn)
     wake_alerts()   # nouveaux documents : le fil `alertes` passe sans attendre sa minute
+    memoire.rendre("veille")   # collecte (4 fils) et embeddings par lots : pics rendus au système
     return new
 
 
@@ -94,6 +95,7 @@ def submissions_once(conn, client: fetch.Client) -> dict:
     out = soumissions.harvest_tick(conn, client)
     if out:
         print(f"[soumissions] {out}", file=sys.stderr, flush=True)
+        memoire.rendre("soumissions")
     return out
 
 
@@ -123,6 +125,7 @@ def indexing_forever(stop: threading.Event, interval: int = 5) -> None:
             out = ingest.reindex_pending(conn)
             if out:
                 print(f"[indexation] {out}", file=sys.stderr, flush=True)
+                memoire.rendre("indexation")   # textes extraits rendus par le sous-processus, découpage
             watchdog.beat("indexation", conn)
         except Exception as exc:
             monitor.report("worker : indexation", exc, conn=conn)
@@ -173,6 +176,7 @@ def _bot_on(bot: bool) -> bool:
 
 def run_forever(bot: bool = True, watch: bool = True, interval: int = 60) -> None:
     stop = threading.Event()
+    memoire.limiter_arenes(2)   # avant les fils : 2 arènes glibc au lieu de 16 (note 2026-11-29-memoire-worker)
     boot = db.connect()
     _install_stop_handler()
     try:

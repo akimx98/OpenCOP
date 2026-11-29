@@ -132,6 +132,10 @@ def compute_all(conn, dossiers: list[dict] | None = None, force: bool = False) -
             formulations._DIFFS.clear()
     if out["recalcules"] or out["echecs"]:   # (« differes » : silencieux, déjà signalé)
         print(f"[frises] {out}", file=sys.stderr, flush=True)
+        # Pic du tour (+ 75 Mo) : glibc le garderait sans malloc_trim (note 2026-11-29-memoire-worker).
+        from . import memoire
+
+        memoire.rendre("frises")
     return out
 
 
