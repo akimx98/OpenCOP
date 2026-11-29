@@ -67,6 +67,11 @@ route de bakou » pour `adaptation` ; dossier non reconnu → l'erreur plus les 
 (`topic_choices`) ; consigne de la démo : réessayer avec un slug listé, jamais « non trouvé » après un échec de
 résolution.
 
+Second essai (a29a3d0, même question, mode admin) : **réussi**. `comparer_soumissions` résout désormais « Baku
+adaptation roadmap » → appel 1514 ; réponse en quatre divergences (architecture, financement, niveaux de
+réchauffement, participation) et un point commun, 7 citations vérifiées mot pour mot, sources nommées
+(UNFCCC-SUB/12615 UE, UNFCCC-SUB/13085 LMDC, niveau 2) ; coût 0,050 $ (5 appels d'outils).
+
 ## Suites
 
 - `soumissions.client_text` ne filtre pas `access` (soumissions CCNUCC publiques : pas de fuite démontrée).
