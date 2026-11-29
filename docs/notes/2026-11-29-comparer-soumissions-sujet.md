@@ -56,3 +56,11 @@ Tour 1 (`reviewer`, 29/11) : **non bloquant**, critères 1–5 remplis. Corrigé
 la dernière soumission de `a` tout thème (`latest_doc` restreint désormais au dossier, erreur sinon) ; document
 inconnu mêlé à un nom d'acteur : erreur explicite au lieu de « aucune soumission pour « 123 » ». Accepté : un
 document et un nom d'acteur fixent l'appel du document (erreur si l'acteur n'y a pas répondu, comme voulu).
+
+## Vérification en production (29/11, après cf4efb6 déployé à 11 h 43 UTC)
+
+- `comparer_soumissions("EU", "LMDC")` : `sujet_requis`, aucun texte ; 8 appels communs (le plus récent : 1552,
+  transition juste — c'est lui qu'on aurait comparé sans rien dire avant ce changement ; 1514 parmi eux) et 6 dossiers
+  (atténuation, transition juste, adaptation, riposte et commerce, technologie, transparence).
+- `comparer_soumissions("EU", "LMDC", dossier="adaptation")` : appel 1514 (feuille de route de Bakou), les deux
+  textes et la consigne, 5 autres appels communs du dossier listés, écart de dates de 71 jours signalé.
