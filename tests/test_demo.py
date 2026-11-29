@@ -32,7 +32,7 @@ def test_demo_tools_read_only_and_public_only(env):
     ingest.ingest_bytes(conn, ("Parties shall pursue domestic mitigation measures on adaptation finance " * 20).encode(),
                         url=None, filename="public.txt")
     names = {s["function"]["name"] for s in demo.tool_specs()}
-    assert {"suivre", "deposer_url", "mes_sujets", "comparer_soumissions"}.isdisjoint(names)
+    assert {"suivre", "deposer_url", "mes_sujets"}.isdisjoint(names) and "comparer_soumissions" in names
     assert "rechercher" in names
     for spec in demo.tool_specs():
         assert "mes_sujets" not in spec["function"]["parameters"].get("properties", {})
@@ -305,3 +305,65 @@ def test_short_quote_whole_words(env):
     assert demo.quote_status("globally", src) == "ok" and demo.quote_status("no text", src) == "ok"
     assert demo.quote_status("global", src) == "no"                      # pas un morceau de mot
     assert demo.quote_status("the … energy", src) == "no"                # coupée : morceaux trop courts
+
+
+def test_demo_compare_submissions_read_only(env, monkeypatch):
+    """comparer_soumissions dans /ask : sans l'étape 2 (aucune écriture partagée), consigne « compare dans ta
+    réponse » (note 2026-11-29-ask-comparaison-plafond, critères 1 et 2)."""
+    from cop_corpus import demo, soumissions as sm
+
+    spec = next(s for s in demo.tool_specs() if s["function"]["name"] == "comparer_soumissions")
+    assert "qualifications" not in spec["function"]["parameters"]["properties"]
+    monkeypatch.setattr(sm, "score_client", lambda *a, **k: (_ for _ in ()).throw(AssertionError("écriture")))
+    monkeypatch.setattr(sm, "resolve_pair_info", lambda *a, **k: {"doc_a": 1, "doc_b": 2, "appel": None,
+                                                                  "appels_communs": []})
+    monkeypatch.setattr(sm, "cached_comparison", lambda *a, **k: None)
+    monkeypatch.setattr(sm, "client_text", lambda *a, **k: {"passages": [], "tronque": False})
+    monkeypatch.setattr(sm, "_who", lambda *a, **k: "X")
+    monkeypatch.setattr(sm, "date_gap", lambda *a, **k: None)
+    from cop_corpus import ingest
+
+    pub = ingest.ingest_bytes(env, ("We call for adaptation finance " * 20).encode(), url=None, filename="eu.txt")
+    sec = ingest.ingest_bytes(env, ("Confidential mandate " * 20).encode(), url=None, access="restreint",
+                              filename="r.txt")
+    pub, sec = pub[0], sec[0]
+    monkeypatch.setattr(sm, "resolve_pair_info", lambda *a, **k: {"doc_a": pub, "doc_b": sec, "appel": None,
+                                                                  "appels_communs": []})
+    monkeypatch.setattr(sm, "client_text", lambda c, d, n: {"passages": [{"passage_id": 1, "texte": "t"}],
+                                                            "tronque": False})
+    out = demo.call_tool("comparer_soumissions", {"a": "1", "b": "2", "qualifications": [{"point": "p"}]})
+    assert out["consigne"] == demo.DEMO_COMPARE_GUIDE and "qualifications" not in out["consigne"]
+    assert out["a"]["titre"] and out["a"]["organisation"] == "X" and "niveau" in out["a"]  # source renseignée
+    assert out["b"] == {"doc_id": sec, "erreur": "not available"}                          # jamais un restreint
+    # « suite » et « methode » ne renvoient plus vers l'étape 2 (revue, constat 1).
+    res = {"suite": "… qualifications …", "methode": "Deux étapes"}
+    demo._demo_compare(res)
+    assert res == {"suite": demo.DEMO_COMPARE_NEXT}
+    assert env.execute("SELECT COUNT(*) FROM sub_comparisons").fetchone()[0] == 0
+
+
+def test_demo_tool_output_caps(env, monkeypatch):
+    """Réponse d'outil coupée à MAX_TOOL_CHARS ; total d'une question borné à MAX_TOOL_TOTAL (critère 3)."""
+    import sys
+    from types import SimpleNamespace as NS
+
+    from cop_corpus import demo
+
+    monkeypatch.setattr(demo, "call_tool", lambda name, args: {"texte": "x" * 50000})
+    sent, step = [], iter(range(10))
+
+    def create(**kw):
+        sent.append(kw["input"])
+        n = next(step)
+        calls = [NS(type="function_call", name="glossaire", arguments="{}", call_id=f"c{n}{i}")
+                 for i in range(5 if n == 0 else 1)] if n < 2 else []
+        return NS(id=f"r{n}", output=calls, output_text="Réponse." if n >= 2 else "",
+                  usage=NS(input_tokens=10, output_tokens=5), status="completed")
+
+    monkeypatch.setitem(sys.modules, "openai", NS(OpenAI=lambda: NS(responses=NS(create=create))))
+    demo.answer("question", "fr", lambda e: None, purpose="demo-admin")
+    first = [o["output"] for o in sent[1]]
+    assert len(first) == 5 and all(len(o) <= demo.MAX_TOOL_CHARS + 80 for o in first)
+    data = [o for o in first if "limit reached" not in o]
+    assert len(data) == 3 and sum(min(len(o), demo.MAX_TOOL_CHARS) for o in data) <= demo.MAX_TOOL_TOTAL
+    assert "limit reached" in first[3] and "limit reached" in sent[2][0]["output"]

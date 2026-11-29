@@ -46,7 +46,8 @@ _TZ = timezone(timedelta(hours=3))   # heure d'Antalya (sans heure d'été)
 MAX_ROUNDS = 9
 MAX_CALLS = 14            # appels d'outils par question
 MAX_CALLS_PER_ROUND = 5
-MAX_TOOL_CHARS = 14000
+MAX_TOOL_CHARS = 40000    # par réponse d'outil (une comparaison de soumissions ≈ 26 000)
+MAX_TOOL_TOTAL = 120000   # toutes les réponses d'outils d'une question (borne le coût du pire cas)
 MAX_QUESTION = 600
 
 # Visiteur de la démo : jamais administrateur ni contributeur → documents publics seulement.
@@ -58,8 +59,9 @@ _CTX = SimpleNamespace(request_context=SimpleNamespace(request=SimpleNamespace(
 
 # Outils exposés (lecture seule) et paramètres masqués (propres à un compte, ou sans objet pour un anonyme).
 TOOLS = ("rechercher", "lire_passage", "document", "comparer_versions", "historique_formulation", "crochets", "nouveautes", "dossiers",
-         "dossier", "positions", "programme", "pavillons", "soumissions", "groupes", "glossaire", "donnees")
-HIDDEN = {"mes_sujets", "acces"}
+         "dossier", "positions", "programme", "pavillons", "soumissions", "comparer_soumissions", "groupes", "glossaire", "donnees")
+# qualifications : étape 2 de comparer_soumissions (écrit le résultat partagé) → jamais depuis la démo.
+HIDDEN = {"mes_sujets", "acces", "qualifications"}
 
 STEP_LABELS = {
     "rechercher": ("Recherche dans le corpus", "Searching the corpus"),
@@ -75,6 +77,7 @@ STEP_LABELS = {
     "programme": ("Programme de la COP", "COP programme"),
     "pavillons": ("Programme des pavillons", "Pavilion programmes"),
     "soumissions": ("Soumissions officielles", "Official submissions"),
+    "comparer_soumissions": ("Comparaison de soumissions", "Comparing submissions"),
     "groupes": ("Groupes de négociation", "Negotiating groups"),
     "glossaire": ("Glossaire", "Glossary"),
     "donnees": ("Données d'émissions", "Emissions data"),
@@ -122,7 +125,9 @@ ABSOLUTE RULES
    The structured tools (positions, dossier, soumissions) only hold what has been extracted so far: the daily
    reports (ENB, TWN…), plenary statements and submissions often say more. So ALWAYS also run `rechercher`
    (e.g. "<item full name> <actor>", with acronym and full name, and once with types ["compte_rendu"]) before
-   concluding. For "compare X and Y": positions for each actor AND rechercher for each actor on the item.
+   concluding. For "compare X and Y": positions for each actor AND rechercher for each actor on the item; for
+   their WRITTEN positions (submissions), `comparer_soumissions(a, b, dossier=…)` — always with `dossier` or
+   `appel` (without one it only lists the calls and items they share: pick the one matching the question).
    You may only say "not found in the corpus" after these searches came back empty; then say briefly what
    was searched (without quotation marks). If one actor is documented and the other is not, give what exists
    for the first. Use double quotes («» or "") ONLY for exact quotations copied from a
@@ -279,6 +284,16 @@ def tool_specs() -> list[dict[str, Any]]:
     return specs
 
 
+DEMO_COMPARE_GUIDE = ("Compare the two texts yourself, in your answer: the points both raise, where they agree, "
+                      "differ or conflict, and how strong the language is (notes / suggests / calls for / demands), "
+                      "each point with a short exact quote from each side and its ref. An analytical aid, not a "
+                      "judgement; no server verdict here.")
+
+
+DEMO_COMPARE_NEXT = ("To read one pair's texts: comparer_soumissions(a=<doc_id>, b=<doc_id>); read only the one or "
+                     "two pairs most relevant to the question, then compare in your answer.")
+
+
 def call_tool(name: str, args: dict[str, Any]) -> Any:
     tools = _registry()
     if name not in tools:
@@ -298,7 +313,30 @@ def call_tool(name: str, args: dict[str, Any]) -> Any:
     if name == "dossier" and isinstance(out, dict):
         # Le brief IA porte ses propres renvois [S1]… : ils se confondraient avec ceux de la démo.
         out.pop("brief", None)
+    if name == "comparer_soumissions" and isinstance(out, dict):
+        _demo_compare(out)
     return out
+
+
+def _demo_compare(out: dict[str, Any]) -> None:
+    """Sortie de comparer_soumissions pour la démo : pas d'étape 2 (lecture seule), la comparaison se fait dans la
+    réponse ; chaque soumission lue porte titre, cote, niveau et auteur (sources affichées sous la réponse)."""
+    if "consigne" in out:
+        out["consigne"] = DEMO_COMPARE_GUIDE
+    out.pop("methode", None)
+    if "suite" in out:
+        out["suite"] = DEMO_COMPARE_NEXT
+    conn = db.get()
+    for side in ("a", "b"):
+        d = out.get(side)
+        if isinstance(d, dict) and d.get("doc_id") and d.get("passages"):
+            row = conn.execute("SELECT title, symbol, level, url FROM documents WHERE id=? AND access='public'",
+                               (d["doc_id"],)).fetchone()
+            if not row:   # jamais un document non public dans la démo
+                out[side] = {"doc_id": d["doc_id"], "erreur": "not available"}
+                continue
+            d.update({"titre": row["title"], "cote": row["symbol"], "niveau": row["level"], "url_source": row["url"],
+                      "organisation": d.get("auteur")})
 
 
 # --- étiquetage des sources et des événements -----------------------------------------------------------------------
@@ -665,6 +703,7 @@ def answer(question: str, lang: str, emit: Callable[[dict[str, Any]], None],
     pending.append({"role": "user", "content": question})
     previous = follow.get("response_id")   # question de suivi : le modèle garde la conversation précédente
     n_calls = 0
+    total_chars = 0
     stop = False
     compared: list[dict[str, Any]] = []   # résultats de comparer_versions : vue du diff sous la réponse
     tracks: list[dict[str, Any]] = []     # résultats de historique_formulation : frise sous la réponse
@@ -710,8 +749,12 @@ def answer(question: str, lang: str, emit: Callable[[dict[str, Any]], None],
             if c.name == "historique_formulation" and isinstance(result, dict) and result.get("versions"):
                 tracks.append(result)
             content = json.dumps(result, ensure_ascii=False, default=str)
-            if len(content) > MAX_TOOL_CHARS:
-                content = content[:MAX_TOOL_CHARS] + ' …[truncated: ask a narrower question or read a passage]'
+            room = min(MAX_TOOL_CHARS, MAX_TOOL_TOTAL - total_chars)
+            if room <= 0:
+                content, stop = '{"erreur": "tool output limit reached: answer now with what you have"}', True
+            elif len(content) > room:
+                content = content[:room] + ' …[truncated: ask a narrower question or read a passage]'
+            total_chars += min(len(content), max(room, 0))
             pending.append({"type": "function_call_output", "call_id": c.call_id, "output": content})
     if not final.strip():
         raise RuntimeError(f"empty answer (status {getattr(resp, 'status', '?')})")

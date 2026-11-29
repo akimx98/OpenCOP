@@ -356,7 +356,7 @@ tableau couvre toutes les variables lues.
 | `COP_USAGE_TEXT_DAYS`, `COP_USAGE_KEEP_DAYS` | 30, 395 | statistiques d'usage : jours de conservation du texte des recherches sans résultat (comptes invités seulement), puis des événements |
 | `COP_DEMO_KEEP_DAYS` | 90 | jours de conservation des questions de la démo « Essayer » |
 | `COP_DEMO` | 1 | 0 = démo publique « Essayer » (/try) désactivée ; active seulement si une clé OpenAI est posée |
-| `COP_DEMO_MODEL`, `COP_DEMO_EFFORT` | `gpt-6.1-terra`, `low` | modèle des questions sur le site, /try et /ask (API Responses, outils MCP en lecture seule, documents publics seulement) |
+| `COP_DEMO_MODEL`, `COP_DEMO_EFFORT` | `gpt-6.1-terra`, `low` | modèle des questions sur le site, /try et /ask (API Responses, outils MCP en lecture seule dont `comparer_soumissions` sans l'étape 2, documents publics seulement ; réponse d'outil coupée à 40 000 caractères, 120 000 par question : `demo.MAX_TOOL_CHARS`, `MAX_TOOL_TOTAL`) |
 | `COP_DEMO_PER_SESSION`, `COP_DEMO_PER_IP_DAY`, `COP_DEMO_PER_ACCOUNT_DAY` | 3, 20, 3 | invités : questions par visiteur et par adresse IP et par jour ; comptes : questions par jour (jour d'Antalya) |
 | `COP_DEMO_DAILY_USD`, `COP_DEMO_ACCOUNT_DAILY_USD`, `COP_DEMO_BUDGET_USD` | 10, 40, 150 | plafonds de dépense : par jour pour les invités (`purpose='demo'`), par jour pour les comptes (`'demo-account'`), au total pour les deux ; distincts de `COP_LLM_BUDGET_USD` qu'ils n'entament pas |
 | `COP_LLM_EXTRACT_MODEL` | `gpt-5.4-mini` | extraction des positions |

@@ -159,6 +159,10 @@ incident ou chaque constat bloquant de revue ; on n'en retire que si le code ren
   /cherche, /nouveau, récapitulatif, alertes d'erreur).
 - `login_codes.sent_at` garde l'adresse IP en clair (constaté le 22/11/2026), contre la règle : issue #3.
 - Chemins à secret (`/u/<jeton>`, `/entrer/`, `/join/`…) masqués dans les journaux d'accès (`logs.py`, Caddy).
+- **Exposer un outil MCP à la démo (`/ask`, `/try`)** : masquer un paramètre (`demo.HIDDEN`) ne suffit pas ; les
+  consignes renvoyées par le serveur (`consigne`, `suite`, `methode`) peuvent pointer vers l'étape masquée, et les
+  objets document doivent porter titre, cote, niveau pour que `Refs.tag` affiche la source. → Réécrire la sortie
+  dans `demo.call_tool` et tester chaque forme de sortie (note 2026-11-29-ask-comparaison-plafond).
 
 ## Tests
 
