@@ -129,6 +129,17 @@ def test_llms_txt_et_image(env):
     assert img.status_code == 200 and img.content[:8] == b"\x89PNG\r\n\x1a\n"
 
 
+def test_icone_en_fichiers(env):
+    """Google ignore une icône en data: ; chaque icône déclarée doit être servie."""
+    html = _client().get("/").text
+    assert "data:image" not in html
+    liens = re.findall(r'<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"', html)
+    assert "/static/icone-48.png" in liens and "/static/icone.svg" in liens
+    for href in liens:
+        r = _client().get(href)
+        assert r.status_code == 200 and len(r.content) > 100, href
+
+
 def test_documents_une_seule_version(env):
     conn = env
     ok = _doc(conn, "Public climate finance text. ", "ok")
