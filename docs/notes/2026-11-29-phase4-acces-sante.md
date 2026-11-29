@@ -1,6 +1,6 @@
 # 2026-11-29 — Phase 4 : accès bridé au VPS pour un rapport de santé
 
-*Taille : M (sécurité, VPS partagé) · Statut : clé livrée (29/11) ; voie cloud à revoir (accord d'Akim le 29/11 : « Oui, prépare-le ») · Programme :
+*Taille : M (sécurité, VPS partagé) · Statut : livré (29/11, cf4efb6) ; jeton cloud à poser par Akim (accord d'Akim le 29/11 : « Oui, prépare-le ») · Programme :
 [revue d'architecture](2026-11-27-revue-architecture.md)*
 *Fichiers concernés : `cli.py` (`cop health`), nouveau `health.py`, nouveau `scripts/opencop-health.sh`,
 `scripts/install-health-key.sh`, `~/.ssh/authorized_keys` du VPS (ajout d'une ligne), tests*
@@ -120,3 +120,10 @@ Revue de la voie HTTPS (`reviewer`, 29/11) : **non bloquant** ; comparaison à t
 tous les cas, jeton jamais journalisé (uvicorn sans en-têtes, Caddy retire `Authorization`), aucune écriture.
 Corrigé : le cron n'accepte qu'un objet JSON et refuse la réponse « occupe ». Acceptés : pas de limitation de débit
 sur le 401 (jeton de 43 caractères aléatoires) ; `data/` appartient à `debian` (vérifié sur le VPS).
+
+Vérifications en production (29/11, 11 h 45 UTC, cf4efb6) : `/healthz/report` sans jeton → 401, mauvais jeton → 401,
+bon jeton (passé par un fichier de configuration de curl, jamais affiché) → 200 avec `hote.age_min` 0, trois
+conteneurs actifs, schéma à jour, chien de garde vide ; `robots.txt` l'exclut ; `/etc/cron.d` passe de
+`e2scrub_all` à `e2scrub_all opencop-health` ; `data/health_host.json` écrit (644, debian). Routine cloud
+« OpenCOP — surveillance cloud » (trig_01Y1RJdox1EY8HcxBg14jwtn), chaque jour 6 h 30 UTC, sans connecteurs.
+Reste : le *network secret* (hôte `opencop.org`, Bearer) posé par Akim dans l'environnement cloud « Default ».

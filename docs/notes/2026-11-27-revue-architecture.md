@@ -99,7 +99,7 @@ Tenu à jour à chaque livraison (la tâche programmée « OpenCOP — reprise d
 | 2 — le site ne calcule plus en fond | [2026-11-27-phase2-site-sans-fond](2026-11-27-phase2-site-sans-fond.md) | livré (27/11) |
 | 3 — schéma unique et code mort | [2026-11-27-phase3-schema-code-mort](2026-11-27-phase3-schema-code-mort.md) | livré (29/11) |
 | 5 — surface (décisions §7 d'Akim) | [2026-11-29-phase5-hors-session-visible](2026-11-29-phase5-hors-session-visible.md) | livré (29/11) |
-| 4 — accès de surveillance bridé | [2026-11-29-phase4-acces-sante](2026-11-29-phase4-acces-sante.md) | clé bridée livrée (29/11) ; surveillance cloud : SSH impossible depuis le cloud, voie HTTPS + jeton à décider |
+| 4 — accès de surveillance bridé | [2026-11-29-phase4-acces-sante](2026-11-29-phase4-acces-sante.md) | livré (29/11) : clé SSH bridée + rapport HTTPS à jeton + routine cloud quotidienne ; reste le jeton à poser par Akim |
 
 ## Phases
 
