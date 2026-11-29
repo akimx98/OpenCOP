@@ -143,6 +143,10 @@ incident ou chaque constat bloquant de revue ; on n'en retire que si le code ren
 - Une alerte envoyée seulement à Telegram se perd si le jeton est révoqué ou l'admin non relié.
 - Le site et le worker peuvent se surveiller l'un l'autre, mais pas une panne des deux (VPS) : sonde externe.
 
+- **Le VPS n'a pas cron** (Debian 13 : timers systemd seulement). Un fichier `/etc/cron.d/…` y est inerte, sans
+  erreur. → Tâche périodique de l'hôte : timer systemd (`deploy/systemd/`), et vérifier qu'elle a tourné
+  (`systemctl list-timers`, date du fichier produit). Ne pas installer cron : des crontabs dormantes se réveilleraient.
+
 ## Domaines, edge
 
 - **La route Caddy sert trois noms** (`opencop.org, www.opencop.org, cop31.akimx.fr`), mémorisés dans

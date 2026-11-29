@@ -133,3 +133,9 @@ rapport lu (200) avec le jeton injecté par le proxy. Corrigé dans la consigne 
 d'issues depuis le cloud (403) → alerte par notification au téléphone ; l'ancienne adresse est bloquée par le
 proxy cloud (ne plus la tester) ; l'âge des frises n'est pas une anomalie (recalcul seulement quand les textes
 changent : fausse alerte envoyée une fois lors de ce test).
+
+Correctif du 29/11, 12 h UTC : le VPS n'a pas cron (paquet non installé ; les tâches de l'hôte sont des timers
+systemd) : `/etc/cron.d/opencop-health` ne tournait jamais. Remplacé par `opencop-health.timer` /
+`opencop-health.service` (`deploy/systemd/`, `scripts/install-health-timer.sh`) ; on n'installe pas cron (des
+crontabs dormantes d'autres projets se réveilleraient). Vérifié : passage manuel réussi (`Result=success`),
+fichier rafraîchi, prochain passage planifié 10 min plus tard, fichier cron retiré.

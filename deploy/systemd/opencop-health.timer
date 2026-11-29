@@ -1,0 +1,12 @@
+# Toutes les 10 min (2 min après le démarrage, puis 10 min après chaque exécution).
+[Unit]
+Description=OpenCOP : rapport de santé de l'hôte, toutes les 10 min
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+AccuracySec=30s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -1752,12 +1752,12 @@ async def health_deep(request: Request):
     return JSONResponse(st, status_code=200 if st["ok"] else 503)
 
 
-HOTE_FICHIER = "health_host.json"   # écrit par le cron de l'hôte (scripts/opencop-health-cron), lu ici seulement
-HOTE_PERIME_MIN = 30                # le cron tourne toutes les 10 min
+HOTE_FICHIER = "health_host.json"   # écrit par le timer de l'hôte (scripts/opencop-health-write.sh), lu ici seulement
+HOTE_PERIME_MIN = 30                # le timer tourne toutes les 10 min
 
 
 def _hote_sante() -> dict:
-    """Rapport de l'hôte déposé dans data/ par le cron, avec son âge ; jamais d'exception."""
+    """Rapport de l'hôte déposé dans data/ par le timer, avec son âge ; jamais d'exception."""
     import time
 
     from . import health

@@ -1,0 +1,13 @@
+# Rapport de santé de l'hôte pour /healthz/report (note 2026-11-29-phase4-acces-sante).
+# Installé par scripts/install-health-timer.sh (jamais par ship.sh). Pas de NoNewPrivileges : il casserait le sudo
+# docker que lance /home/debian/opencop-health.sh.
+[Unit]
+Description=OpenCOP : rapport de santé de l'hôte (data/health_host.json)
+
+[Service]
+Type=oneshot
+User=debian
+ExecStart=/home/debian/opencop-health-write.sh
+Nice=10
+TimeoutStartSec=90
+PrivateTmp=yes

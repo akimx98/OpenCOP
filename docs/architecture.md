@@ -324,10 +324,13 @@ question, d'adresse e-mail, d'IP ni de secret (comptes et clés seulement ; filt
 les chaînes ; testé par `tests/test_sante.py`). Révocation : retirer la ligne de `authorized_keys`.
 
 Même rapport par HTTPS, pour une routine cloud sans clé SSH (même note, « Voie retenue pour le cloud ») :
-`/etc/cron.d/opencop-health` (copie de `scripts/opencop-health-cron`, posée par `scripts/install-health-cron.sh`,
-jamais par `ship.sh` ; root:root 644) lance `/home/debian/opencop-health.sh` toutes les 10 min en tant que `debian`
-et remplace `data/health_host.json` (644) par un temporaire puis `mv`, seulement si la sortie est un JSON non vide ;
-aucune sortie vers cron. `GET /healthz/report` (page `def`, `web.health_report`) : 404 si `COP_HEALTH_TOKEN` est
+le timer systemd `opencop-health.timer` (`deploy/systemd/`, posé avec `scripts/opencop-health-write.sh` par
+`scripts/install-health-timer.sh`, jamais par `ship.sh` ; unités root:root 644 ; le VPS n'a pas cron et on ne
+l'installe pas, pour ne pas réveiller des crontabs d'autres projets) lance toutes les 10 min le service
+`opencop-health.service` (oneshot, `debian`, sans `NoNewPrivileges` : il casserait le `sudo docker` du script), qui
+exécute `/home/debian/opencop-health-write.sh` : celui-ci lance `/home/debian/opencop-health.sh` et remplace
+`data/health_host.json` (644) par un temporaire puis `mv`, seulement si la sortie est un objet JSON non vide autre
+que `{"erreur": "occupe"}` ; aucune sortie. `GET /healthz/report` (page `def`, `web.health_report`) : 404 si `COP_HEALTH_TOKEN` est
 vide ; 401 `{"erreur": "non autorisé"}` sans `Authorization: Bearer <jeton>` exact (comparaison
 `hmac.compare_digest`) ; sinon `{"hote": <health_host.json filtré comme cop health, + age_min, + perime si plus de
 30 min> | {"erreur": "absent" | "illisible"}, "application": health.report()}`, `Cache-Control: no-store`. Rien

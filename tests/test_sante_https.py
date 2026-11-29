@@ -1,7 +1,7 @@
 """Rapport de santé par HTTPS (note 2026-11-29-phase4-acces-sante, critères 7 et 8) : `/healthz/report` n'existe pas
-sans réglage, refuse tout jeton absent ou faux, rend sinon le rapport de l'hôte (fichier du cron, avec son âge) et
-celui de l'application, sans rien écrire ni rien laisser sortir de sensible. Fichier cron de l'hôte : forme de la
-ligne, utilisateur, remplacement seulement par un JSON non vide."""
+sans réglage, refuse tout jeton absent ou faux, rend sinon le rapport de l'hôte (fichier du timer, avec son âge) et
+celui de l'application, sans rien écrire ni rien laisser sortir de sensible. Hôte : script d'écriture, unités
+systemd et installateur (faux sudo/systemctl)."""
 
 import json
 import os
@@ -128,52 +128,44 @@ def test_route_classee_et_hors_des_robots():
     assert "Disallow: /healthz/report" in web.ROBOTS
 
 
-# --- Fichier cron de l'hôte ---------------------------------------------------------------------------------------
+# --- Hôte : script d'écriture, unités systemd, installateur -------------------------------------------------------
 
-CRON = ROOT / "scripts/opencop-health-cron"
+ECRIT = ROOT / "scripts/opencop-health-write.sh"
+SERVICE = ROOT / "deploy/systemd/opencop-health.service"
+TIMER = ROOT / "deploy/systemd/opencop-health.timer"
+INSTALL = ROOT / "scripts/install-health-timer.sh"
 
 
-def _lignes():
-    return [l for l in CRON.read_text(encoding="utf-8").splitlines() if l.strip() and not l.startswith("#")]
-
-
-def test_cron_forme():
-    texte = CRON.read_text(encoding="utf-8")
-    assert texte.endswith("\n")   # sinon cron ignore la dernière ligne
-    lignes = _lignes()
-    assert lignes[0] == "SHELL=/bin/bash"
-    assert lignes[1].startswith("PATH=/usr/local/sbin:")
-    taches = [l for l in lignes if not re.match(r"^[A-Z_]+=", l)]
-    assert len(taches) == 1
-    champs = taches[0].split(None, 6)
-    assert champs[:6] == ["*/10", "*", "*", "*", "*", "debian"]
-    cmd = champs[6]
-    assert "%" not in cmd
-    assert "/home/debian/opencop-health.sh" in cmd
-    assert cmd.rstrip().endswith(">/dev/null 2>&1")   # aucune sortie vers cron (pas de courriel)
-    # le fichier final n'est remplacé que par un JSON valide et non vide
-    assert re.search(r'\[ -s "\$T" \] && python3 -c .*json\.load.* && chmod 644 "\$T" && mv -f "\$T"', cmd)
+def test_anciens_fichiers_cron_supprimes():
+    assert not (ROOT / "scripts/opencop-health-cron").exists()
+    assert not (ROOT / "scripts/install-health-cron.sh").exists()
 
 
 def _executer(tmp_path: Path, sortie: str) -> subprocess.CompletedProcess:
-    """Exécute la commande du cron, chemins remplacés par des chemins de test et faux script de santé."""
-    cmd = _lignes()[-1].split(None, 6)[6]
+    """Exécute le script d'écriture avec des chemins de test et un faux script de santé (qui écrit aussi sur stderr)."""
     data = tmp_path / "data"
     data.mkdir(exist_ok=True)
     faux = tmp_path / "opencop-health.sh"
     (tmp_path / "sortie").write_text(sortie, encoding="utf-8")
     faux.write_text(f'#!/bin/bash\ncat "{tmp_path / "sortie"}"\necho bruit >&2\n')
     faux.chmod(0o755)
-    cmd = cmd.replace("/home/debian/RAG_cop_climat/data", str(data)).replace("/home/debian/opencop-health.sh",
-                                                                              str(faux))
-    return subprocess.run(["bash", "-c", cmd], capture_output=True, text=True, timeout=30,
-                          stdin=subprocess.DEVNULL)
+    return subprocess.run(["bash", str(ECRIT)], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL,
+                          env={**os.environ, "_OPENCOP_HEALTH_DATA": str(data), "_OPENCOP_HEALTH_SCRIPT": str(faux)})
 
 
-def test_cron_remplace_seulement_par_un_json_non_vide(tmp_path):
+def test_ecriture_forme():
+    texte = ECRIT.read_text(encoding="utf-8")
+    assert texte.startswith("#!/bin/bash") and "set -u" in texte
+    assert re.search(r"^PATH=/usr/local/sbin:", texte, re.M)
+    assert "/home/debian/RAG_cop_climat/data" in texte and "/home/debian/opencop-health.sh" in texte
+    assert ECRIT.stat().st_mode & 0o111   # exécutable
+    assert subprocess.run(["bash", "-n", str(ECRIT)]).returncode == 0
+
+
+def test_ecriture_remplace_seulement_par_un_objet_json_valide(tmp_path):
     final = tmp_path / "data" / "health_host.json"
     r = _executer(tmp_path, '{"duree_s": 3}\n')
-    assert r.stdout == "" and r.stderr == ""
+    assert r.returncode == 0 and r.stdout == "" and r.stderr == ""
     assert json.loads(final.read_text()) == {"duree_s": 3}
     assert final.stat().st_mode & 0o777 == 0o644
     assert not (tmp_path / "data" / "health_host.json.tmp").exists()
@@ -181,43 +173,92 @@ def test_cron_remplace_seulement_par_un_json_non_vide(tmp_path):
         r = _executer(tmp_path, mauvais)
         assert r.stdout == "" and r.stderr == ""
         assert json.loads(final.read_text()) == {"duree_s": 3}, mauvais   # l'ancien fichier reste
+        assert not (tmp_path / "data" / "health_host.json.tmp").exists()
 
 
-def test_installateur_cron_controles(tmp_path):
-    def verifier(contenu: str):
-        f = tmp_path / "c"
-        f.write_text(contenu)
-        return subprocess.run(["bash", "-c", f'source "{ROOT}/scripts/install-health-cron.sh"; verifier "{f}"'],
-                              capture_output=True, text=True, timeout=10)
-
-    assert verifier(CRON.read_text()).returncode == 0
-    assert verifier("*/10 * * * * debian date +%s\n").returncode != 0
-    assert verifier("*/10 * * * * debian true").returncode != 0
-    script = (ROOT / "scripts/install-health-cron.sh").read_text()
-    assert "sudo install -m 644 -o root -g root" in script
+def test_ecriture_script_de_sante_absent(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    r = subprocess.run(["bash", str(ECRIT)], capture_output=True, text=True, timeout=30,
+                       env={**os.environ, "_OPENCOP_HEALTH_DATA": str(data),
+                            "_OPENCOP_HEALTH_SCRIPT": str(tmp_path / "absent.sh")})
+    assert r.stdout == "" and r.stderr == "" and not (data / "health_host.json").exists()
 
 
-def test_installateur_cron_installe_seulement_si_absent_ou_different(tmp_path):
-    """Partie distante, avec un faux sudo (journal des appels) et une cible de test."""
+def _section(chemin: Path) -> dict[str, list[str]]:
+    sections: dict[str, list[str]] = {}
+    cour = None
+    for ligne in chemin.read_text(encoding="utf-8").splitlines():
+        if not ligne.strip() or ligne.startswith("#"):
+            continue
+        if ligne.startswith("["):
+            cour = sections.setdefault(ligne.strip("[]"), [])
+        else:
+            cour.append(ligne)
+    return sections
+
+
+def test_unites_systemd_forme():
+    srv = _section(SERVICE)["Service"]
+    assert {"Type=oneshot", "User=debian", "ExecStart=/home/debian/opencop-health-write.sh", "Nice=10",
+            "TimeoutStartSec=90", "PrivateTmp=yes"} <= set(srv)
+    assert not any("NoNewPrivileges" in l for l in srv)   # casserait le sudo docker
+    tim = _section(TIMER)
+    assert {"OnBootSec=2min", "OnUnitActiveSec=10min", "AccuracySec=30s", "Persistent=false"} <= set(tim["Timer"])
+    assert tim["Install"] == ["WantedBy=timers.target"]
+    assert "[Install]" not in SERVICE.read_text()   # le service n'est lancé que par le timer
+
+
+def test_installateur_forme():
+    texte = INSTALL.read_text(encoding="utf-8")
+    assert texte.startswith("#!/usr/bin/env bash") and "set -euo pipefail" in texte
+    assert "sudo install -m 644 -o root -g root" in texte
+    assert "sudo systemctl daemon-reload" in texte and "sudo systemctl enable --now opencop-health.timer" in texte
+    assert subprocess.run(["bash", "-n", str(INSTALL)]).returncode == 0
+
+
+def test_installateur_idempotent_avec_faux_sudo(tmp_path):
+    """Partie distante, avec faux sudo/systemctl (journal des appels), dossier d'unités et cron de test."""
     b = tmp_path / "bin"
     b.mkdir()
-    journal = tmp_path / "sudo.log"
-    (b / "sudo").write_text(f'#!/bin/bash\necho "$*" >> "{journal}"\ncp "${{@: -2:1}}" "${{@: -1}}"\n')
-    (b / "sudo").chmod(0o755)
-    cible, tmp = tmp_path / "opencop-health", tmp_path / "tmp"
+    journal = tmp_path / "appels.log"
+    # faux sudo : journalise ; `install` copie réellement ; `rm` agit sur les chemins de test ; le reste ne fait rien
+    (b / "sudo").write_text(f'#!/bin/bash\necho "sudo $*" >> "{journal}"\n'
+                            'case "$1" in install) cp "${@: -2:1}" "${@: -1}";; rm) shift; rm "$@";; esac\n')
+    (b / "systemctl").write_text(f'#!/bin/bash\necho "systemctl $*" >> "{journal}"\n')
+    for f in b.iterdir():
+        f.chmod(0o755)
+    etc, cron, cible, tmp = tmp_path / "etc", tmp_path / "opencop-health.cron", tmp_path / "write.sh", tmp_path / "tmp"
+    etc.mkdir()
 
-    def lancer(contenu: str):
-        tmp.write_text(contenu)
-        gen = subprocess.run(["bash", "-c", f'source "{ROOT}/scripts/install-health-cron.sh"; '
-                              f'script_distant "{cible}" "{tmp}"'], capture_output=True, text=True, timeout=10)
+    def lancer(version: str, avec_cron: bool = False) -> str:
+        tmp.mkdir()
+        (tmp / "opencop-health-write.sh").write_text("#!/bin/bash\n# " + version + "\n")
+        (tmp / "opencop-health.service").write_text("[Service]\n# " + version + "\n")
+        (tmp / "opencop-health.timer").write_text("[Timer]\n")
+        if avec_cron:
+            cron.write_text("* * * * * debian true\n")
+        gen = subprocess.run(["bash", "-c", f'source "{INSTALL}"; script_distant "{tmp}" "{cible}"'],
+                             capture_output=True, text=True, timeout=10)
         r = subprocess.run(["bash", "-s"], input=gen.stdout, capture_output=True, text=True, timeout=10,
-                           env={**os.environ, "PATH": f"{b}:{os.environ['PATH']}"})
+                           env={**os.environ, "PATH": f"{b}:{os.environ['PATH']}", "_OPENCOP_ETC": str(etc),
+                                "_OPENCOP_CRON": str(cron)})
         assert r.returncode == 0, r.stderr
         assert not tmp.exists()   # temporaire toujours retiré
         return r.stdout
 
-    assert "installé" in lancer("v1\n") and cible.read_text() == "v1\n"
-    assert "rien à faire" in lancer("v1\n")
-    assert "installé" in lancer("v2\n") and cible.read_text() == "v2\n"
+    sortie = lancer("v1", avec_cron=True)
+    assert sortie.count("installé") == 2 and "supprimé" in sortie and not cron.exists()
+    assert cible.read_text().endswith("# v1\n") and cible.stat().st_mode & 0o777 == 0o755
+    assert (etc / "opencop-health.timer").read_text() == "[Timer]\n"
+    sortie = lancer("v1")   # identique : rien à réinstaller, mais enable --now reste idempotent
+    assert sortie.count("identique") == 2 and "installé" not in sortie
+    sortie = lancer("v2")   # le service change seulement
+    assert sortie.count("identique") == 1 and sortie.count("installé") == 1
+    assert (etc / "opencop-health.service").read_text().endswith("# v2\n")
     appels = journal.read_text().splitlines()
-    assert len(appels) == 2 and all(a.startswith("install -m 644 -o root -g root ") for a in appels)
+    installs = [a for a in appels if a.startswith("sudo install")]
+    assert len(installs) == 3 and all(a.startswith("sudo install -m 644 -o root -g root ") for a in installs)
+    assert appels.count("sudo systemctl daemon-reload") == 3
+    assert appels.count("sudo systemctl enable --now opencop-health.timer") == 3
+    assert sum(a.startswith("sudo rm") for a in appels) == 1
