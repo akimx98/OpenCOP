@@ -323,6 +323,19 @@ dernière date ; jamais le texte du message, lisible par l'accès SSH habituel),
 question, d'adresse e-mail, d'IP ni de secret (comptes et clés seulement ; filtre e-mail, IP et jetons sur toutes
 les chaînes ; testé par `tests/test_sante.py`). Révocation : retirer la ligne de `authorized_keys`.
 
+Même rapport par HTTPS, pour une routine cloud sans clé SSH (même note, « Voie retenue pour le cloud ») :
+`/etc/cron.d/opencop-health` (copie de `scripts/opencop-health-cron`, posée par `scripts/install-health-cron.sh`,
+jamais par `ship.sh` ; root:root 644) lance `/home/debian/opencop-health.sh` toutes les 10 min en tant que `debian`
+et remplace `data/health_host.json` (644) par un temporaire puis `mv`, seulement si la sortie est un JSON non vide ;
+aucune sortie vers cron. `GET /healthz/report` (page `def`, `web.health_report`) : 404 si `COP_HEALTH_TOKEN` est
+vide ; 401 `{"erreur": "non autorisé"}` sans `Authorization: Bearer <jeton>` exact (comparaison
+`hmac.compare_digest`) ; sinon `{"hote": <health_host.json filtré comme cop health, + age_min, + perime si plus de
+30 min> | {"erreur": "absent" | "illisible"}, "application": health.report()}`, `Cache-Control: no-store`. Rien
+écrit, aucun `usage.record` ; hors sitemap (`NOT_INDEXED`) et `Disallow` dans robots.txt. L'en-tête n'est pas
+journalisé : le journal d'accès d'uvicorn n'écrit que client, ligne de requête et statut ; Caddy retire
+`Authorization` de son journal (`deploy/edge/sites/cop31.caddy.template`). Testé par `tests/test_sante_https.py`.
+Révocation : vider `COP_HEALTH_TOKEN` (404) ou le changer.
+
 ## 7. Réglages
 
 Tous lus dans `config.py` (variables d'environnement, fichier `deploy/.env` en production). Un test vérifie que ce
@@ -352,6 +365,7 @@ tableau couvre toutes les variables lues.
 | `COP_LIVE` | 1 | 0 = pas de veille en direct (textes, positions, programme, pavillons, groupes) |
 | `COP_LIVE_SINCE`, `COP_LIVE_UNDATED_SINCE` | 2026-11-01, 2026-11-07T18:00Z | sources prises pour l'extraction des positions |
 | `COP_WATCHDOG` | 1 | 0 = pas de fil de surveillance dans le site (battements, blocages, `/healthz/deep`) ; le worker vérifie toujours |
+| `COP_HEALTH_TOKEN` | vide | jeton du rapport de santé `GET /healthz/report` (en-tête `Authorization: Bearer`) ; vide → la route répond 404 |
 | `COP_SUB` | 1 | 0 = pas de collecte des soumissions |
 | `COP_SUB_PER_TICK` | 60 | fichiers de soumissions téléchargés par passage |
 | `COP_SUB_EMBED_SINCE` | 2026-01-01 | soumissions vectorisées seulement depuis cette date, et téléchargées avant le stock |

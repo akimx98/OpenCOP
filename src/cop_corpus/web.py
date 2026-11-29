@@ -4,6 +4,7 @@ données, contact), compte, documents et versions, administration. Anglais par d
 from __future__ import annotations
 
 import functools
+import hmac
 import inspect
 import json
 import mimetypes
@@ -1577,6 +1578,7 @@ Disallow: /admin
 Disallow: /account
 Disallow: /topics
 Disallow: /lang/
+Disallow: /healthz/report
 """
 
 # Pages fixes proposées aux moteurs (les pages personnelles et coûteuses restent exclues par ROBOTS).
@@ -1617,6 +1619,7 @@ NOT_INDEXED = {
     "/try/r/{aid}": "réponse de démo d'un visiteur",
     "/healthz": "sonde technique",
     "/healthz/deep": "sonde technique",
+    "/healthz/report": "rapport de santé protégé par un jeton (surveillance à distance)",
     "/robots.txt": "fichier pour robots",
     "/sitemap.xml": "fichier pour robots",
     "/llms.txt": "fichier pour LLM (lié depuis nulle part : convention d'adresse fixe)",
@@ -1749,6 +1752,55 @@ async def health_deep(request: Request):
     return JSONResponse(st, status_code=200 if st["ok"] else 503)
 
 
+HOTE_FICHIER = "health_host.json"   # écrit par le cron de l'hôte (scripts/opencop-health-cron), lu ici seulement
+HOTE_PERIME_MIN = 30                # le cron tourne toutes les 10 min
+
+
+def _hote_sante() -> dict:
+    """Rapport de l'hôte déposé dans data/ par le cron, avec son âge ; jamais d'exception."""
+    import time
+
+    from . import health
+
+    path = Path(config.DATA_DIR) / HOTE_FICHIER
+    try:
+        age = int((time.time() - path.stat().st_mtime) // 60)
+    except FileNotFoundError:
+        return {"erreur": "absent"}
+    except OSError:
+        return {"erreur": "illisible"}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"erreur": "illisible"}
+    if not isinstance(data, dict):
+        return {"erreur": "illisible"}
+    data = health._clean(data)   # défensif : même filtre (e-mail, IP, jetons) que `cop health`
+    data["age_min"] = age
+    if age > HOTE_PERIME_MIN:
+        data["perime"] = True
+    return data
+
+
+def health_report(request: Request):
+    """Rapport de santé pour la surveillance à distance (note 2026-11-29-phase4-acces-sante) : jeton dans l'en-tête
+    `Authorization: Bearer`, comparé en temps constant ; sans réglage, la route n'existe pas (404). Lecture seule,
+    rien d'enregistré (ni `usage`, ni base) ; l'en-tête n'est jamais journalisé (uvicorn ne journalise pas les
+    en-têtes ; Caddy retire Authorization de son journal)."""
+    from . import health
+
+    nocache = {"Cache-Control": "no-store"}
+    attendu = config.HEALTH_TOKEN
+    if not attendu:
+        return Response("Not Found", status_code=404, media_type="text/plain", headers=nocache)
+    schema, _, jeton = request.headers.get("authorization", "").partition(" ")
+    ok = hmac.compare_digest(jeton.strip().encode("utf-8"), attendu.encode("utf-8"))
+    if schema.lower() != "bearer" or not ok:
+        return JSONResponse({"erreur": "non autorisé"}, status_code=401,
+                            headers={**nocache, "WWW-Authenticate": "Bearer"})
+    return JSONResponse({"hote": _hote_sante(), "application": health.report()}, headers=nocache)
+
+
 routes = [
     Route("/", home, methods=["GET", "POST"]),
     Route("/connect", connect_page, methods=["GET", "POST"]),
@@ -1797,6 +1849,7 @@ routes = [
     Route("/pour/{who}", audience_page),
     Route("/healthz", health),
     Route("/healthz/deep", health_deep),
+    Route("/healthz/report", health_report),
     Route("/robots.txt", robots),
     Route("/sitemap.xml", sitemap),
     Route("/llms.txt", llms),

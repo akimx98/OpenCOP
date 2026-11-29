@@ -110,6 +110,8 @@ LIVE = os.environ.get("COP_LIVE", "1") != "0"                       # fil de la 
 LIVE_SINCE = os.environ.get("COP_LIVE_SINCE", "2026-11-01")         # positions : sources publiées depuis
 LIVE_UNDATED_SINCE = os.environ.get("COP_LIVE_UNDATED_SINCE", "2026-11-07T18:00:00Z")  # … ou reçues depuis (sans date)
 WATCHDOG = os.environ.get("COP_WATCHDOG", "1") != "0"   # chien de garde (battements, blocages, alertes admin)
+# Jeton du rapport de santé /healthz/report (en-tête Authorization: Bearer). Vide → route absente (404).
+HEALTH_TOKEN = os.environ.get("COP_HEALTH_TOKEN", "")
 
 # --- Soumissions officielles (portail CCNUCC) ------------------------------------------------------------------------
 SUB = os.environ.get("COP_SUB", "1") != "0"                         # collecte

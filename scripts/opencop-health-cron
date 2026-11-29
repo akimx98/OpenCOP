@@ -1,0 +1,8 @@
+# /etc/cron.d/opencop-health : rapport de santé de l'hôte pour /healthz/report (note 2026-11-29-phase4-acces-sante).
+# Installé par scripts/install-health-cron.sh (jamais par ship.sh). Toutes les 10 min, en tant que debian, lance
+# /home/debian/opencop-health.sh (lecture seule) ; la sortie va dans un temporaire, qui ne remplace
+# data/health_host.json (mode 644, lu par le conteneur du site) que si c'est un objet JSON non vide et pas une réponse « occupe » : jamais de fichier
+# à moitié écrit. Aucune sortie vers cron (pas de courriel). Pas de « % » ici : cron le change en fin de ligne.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+*/10 * * * * debian { D=/home/debian/RAG_cop_climat/data; T="$D/health_host.json.tmp"; /home/debian/opencop-health.sh > "$T" && [ -s "$T" ] && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if isinstance(d,dict) and d.get("erreur")!="occupe" else 1)' "$T" && chmod 644 "$T" && mv -f "$T" "$D/health_host.json"; } >/dev/null 2>&1

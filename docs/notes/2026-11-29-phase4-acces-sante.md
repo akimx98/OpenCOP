@@ -115,3 +115,8 @@ Critères :
 8. Fichier de l'hôte absent ou vieux de plus de 30 min : signalé dans la réponse (`hote.erreur` ou `hote.age_min`).
 9. En production : `curl` sans jeton → 401 ; avec le jeton (lu depuis le fichier, jamais affiché) → 200 ; le
    fichier de l'hôte se renouvelle toutes les 10 min ; `/etc/cron.d` ne gagne qu'un fichier.
+
+Revue de la voie HTTPS (`reviewer`, 29/11) : **non bloquant** ; comparaison à temps constant, 401 identique dans
+tous les cas, jeton jamais journalisé (uvicorn sans en-têtes, Caddy retire `Authorization`), aucune écriture.
+Corrigé : le cron n'accepte qu'un objet JSON et refuse la réponse « occupe ». Acceptés : pas de limitation de débit
+sur le 401 (jeton de 43 caractères aléatoires) ; `data/` appartient à `debian` (vérifié sur le VPS).
