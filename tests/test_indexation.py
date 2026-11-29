@@ -217,3 +217,10 @@ def test_accroche_unique(env):
         home = _client().get("/" + q).text
         desc = re.search(r'<meta name="description" content="([^"]*)">', home).group(1)
         assert desc == lede, f"accroche divergente ({q or 'en'}) : description par défaut ≠ /about"
+
+
+def test_titre_accueil(env):
+    """Titre de l'accueil choisi par Akim (30/11/2026), affiché par les moteurs."""
+    assert "<title>OpenCOP: Climate negotiations, sourced line by line</title>" in _client().get("/").text
+    fr = _client().get("/?lang=fr").text
+    assert "<title>OpenCOP : Les négociations climat, sourcées à la ligne près</title>" in fr
