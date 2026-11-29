@@ -127,3 +127,9 @@ conteneurs actifs, schéma à jour, chien de garde vide ; `robots.txt` l'exclut 
 `e2scrub_all` à `e2scrub_all opencop-health` ; `data/health_host.json` écrit (644, debian). Routine cloud
 « OpenCOP — surveillance cloud » (trig_01Y1RJdox1EY8HcxBg14jwtn), chaque jour 6 h 30 UTC, sans connecteurs.
 Reste : le *network secret* (hôte `opencop.org`, Bearer) posé par Akim dans l'environnement cloud « Default ».
+
+Premier passage de la routine cloud (29/11, 11 h 49 UTC, lancé à la main après la pose du jeton par Akim) :
+rapport lu (200) avec le jeton injecté par le proxy. Corrigé dans la consigne : GitHub refuse la création
+d'issues depuis le cloud (403) → alerte par notification au téléphone ; l'ancienne adresse est bloquée par le
+proxy cloud (ne plus la tester) ; l'âge des frises n'est pas une anomalie (recalcul seulement quand les textes
+changent : fausse alerte envoyée une fois lors de ce test).
