@@ -1,6 +1,6 @@
 # 2026-11-29 — Phase 4 : accès bridé au VPS pour un rapport de santé
 
-*Taille : M (sécurité, VPS partagé) · Statut : validé (accord d'Akim le 29/11 : « Oui, prépare-le ») · Programme :
+*Taille : M (sécurité, VPS partagé) · Statut : clé livrée (29/11) ; voie cloud à revoir (accord d'Akim le 29/11 : « Oui, prépare-le ») · Programme :
 [revue d'architecture](2026-11-27-revue-architecture.md)*
 *Fichiers concernés : `cli.py` (`cop health`), nouveau `health.py`, nouveau `scripts/opencop-health.sh`,
 `scripts/install-health-key.sh`, `~/.ssh/authorized_keys` du VPS (ajout d'une ligne), tests*
@@ -70,3 +70,24 @@ Durcissements faits avant installation : une exécution à la fois (`flock` sur 
 no`) ; le rapport ne publie plus le texte des erreurs (lieu|type, empreinte, nombre, date) ; l'installateur refuse
 une clé déjà présente sans la commande forcée. Vérifié sur le VPS : `python3`, `timeout`, `flock` présents ;
 lignes `exitCode=NNN` dans `journalctl -u docker`.
+
+## Vérifications en production (29/11, 11 h 25 UTC)
+
+- Clé `opencop_health` (ed25519, empreinte `SHA256:t6j1QReIafvlD/0bpLMYe656qUjI6Wiz6OSH2Ky5Vyw`, privée sur le
+  Mac seulement) ajoutée par `install-health-key.sh` : `authorized_keys` passe de 3 à 4 lignes, sha256 des
+  542 octets existants identique avant/après ; sauvegarde `authorized_keys.bak-20261129-112202`.
+- `ssh -i ~/.ssh/opencop_health debian@VPS 'id; ls /'` → le rapport JSON (3 s), aucune trace de `id` ni de `ls`.
+- Redirection de port (`-N -L`) : aucune connexion ; pty refusé (« PTY allocation request failed ») ; accès
+  habituel intact. Critères 3, 4, 5 remplis.
+
+## Voie cloud : bloquée par la plateforme (documentation officielle, 29/11)
+
+- Les environnements cloud n'ont **pas de coffre pour une clé privée** : les variables d'environnement et le
+  setup script sont lisibles par quiconque utilise l'environnement, et l'interface déconseille d'y mettre des
+  secrets. Les « network secrets » existent, mais seulement pour des requêtes **HTTP(S)** (jeton injecté par le
+  proxy d'Anthropic, jamais visible dans la machine).
+- Le SSH sortant (port 22) n'est pas documenté ; le trafic passe par un proxy HTTP/HTTPS.
+- Conséquence : la clé SSH sert depuis le Mac ou tout poste de confiance, pas depuis une routine cloud.
+  **Voie proposée** : exposer le même rapport en HTTPS (`/healthz/report`), protégé par un jeton posé comme
+  network secret par Akim pour l'hôte `opencop.org` ; la partie « hôte » (codes de sortie, mémoire des conteneurs)
+  écrite toutes les 10 min par une tâche cron de l'hôte dans `data/` (lecture par le site). À décider.
