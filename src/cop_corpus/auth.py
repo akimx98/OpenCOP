@@ -510,9 +510,8 @@ def delete_guest(conn: sqlite3.Connection, user_id: int) -> bool:
     with conn:
         conn.execute("DELETE FROM notifications WHERE user_id=?", (user_id,))
         conn.execute("DELETE FROM subscriptions WHERE user_id=?", (user_id,))
-        for table in ("dossier_follows", "field_notes"):
-            if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
-                conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
+        conn.execute("DELETE FROM dossier_follows WHERE user_id=?", (user_id,))
+        conn.execute("DELETE FROM field_notes WHERE user_id=?", (user_id,))
         conn.execute("UPDATE documents SET uploaded_by=NULL WHERE uploaded_by=?", (user_id,))
         conn.execute("UPDATE mail_inbox SET user_id=NULL WHERE user_id=?", (user_id,))
         conn.execute("DELETE FROM login_codes WHERE user_id=?", (user_id,))
@@ -552,8 +551,8 @@ def _net(ip: str) -> str:
 
 
 def hash_stored_networks(conn: sqlite3.Connection) -> int:
-    """Au démarrage : réseaux encore en clair dans login_codes (avant #3) remplacés par leur empreinte, et entrées de
-    plus de 24 h retirées. Renvoie le nombre de lignes réécrites."""
+    """Migration (db, étape 2) : réseaux encore en clair dans login_codes (avant #3) remplacés par leur empreinte, et
+    entrées de plus de 24 h retirées. Renvoie le nombre de lignes réécrites ; l'appelant valide."""
     import json
 
     n = 0
@@ -567,8 +566,6 @@ def hash_stored_networks(conn: sqlite3.Connection) -> int:
         if new != [row["sent_at"], row["fail_log"]]:
             conn.execute("UPDATE login_codes SET sent_at=?, fail_log=? WHERE user_id=?", (*new, row["user_id"]))
             n += 1
-    if n:
-        conn.commit()
     return n
 
 

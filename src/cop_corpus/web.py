@@ -608,8 +608,7 @@ def how_page(request: Request):
         n_sources = _ttl_cached("sources", lambda: len(catalog.load()))   # 0,8 s : lecture de tous les YAML
     except Exception:
         n_sources = None
-    pav = conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE name='pav_events'").fetchone()[0]
-    n_events = conn.execute("SELECT COUNT(*) FROM pav_events WHERE cancelled=0").fetchone()[0] if pav else None
+    n_events = conn.execute("SELECT COUNT(*) FROM pav_events WHERE cancelled=0").fetchone()[0]
     return render(request, "how.html", user=current_user(request), stats=_stats(conn), n_sources=n_sources,
                   n_events=n_events)
 

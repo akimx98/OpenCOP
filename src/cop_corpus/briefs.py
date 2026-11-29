@@ -86,7 +86,6 @@ def gather(conn, slug: str, since: str) -> tuple[list[dict], str]:
 
 
 def generate(conn, slug: str, since: str, force: bool = False) -> int | None:
-    live.ensure_schema(conn)
     d = live.dossier(slug)
     sources, material = gather(conn, slug, since)
     news = [x for x in sources if not x["label"].startswith(live.CB_CREDIT + " — Who wants what")]
@@ -111,7 +110,6 @@ def generate(conn, slug: str, since: str, force: bool = False) -> int | None:
 def latest(conn, slug: str) -> dict | None:
     if not config.BRIEFS:
         return None  # briefs désactivés : les anciens ne sont plus montrés
-    live.ensure_schema(conn)
     r = conn.execute("SELECT * FROM briefs WHERE dossier=? ORDER BY id DESC LIMIT 1", (slug,)).fetchone()
     if not r:
         return None

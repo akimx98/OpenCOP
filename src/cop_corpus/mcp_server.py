@@ -986,7 +986,6 @@ def positions(acteur: str | None = None, dossier: str | None = None, depuis: str
     compact=false on a narrower query). `limite` + `decalage` paginate (`suite` gives the next offset)."""
     live, pos, _ = _live()
     conn = db.get()
-    live.ensure_schema(conn)
     slug = None
     if dossier:
         slug, err = _resolve_dossier(dossier)

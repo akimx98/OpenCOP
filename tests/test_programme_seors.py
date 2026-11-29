@@ -66,7 +66,6 @@ def test_sync_seors_stops_on_antibot_and_imports_when_allowed(env):
 def test_programme_warns_when_listing_is_old(env):
     from cop_corpus import agenda, db
 
-    agenda.ensure_schema(env)
     db.meta_set(env, "agenda_planner_built", "2026-11-09")
     db.meta_set(env, "agenda_seors_at", "2026-11-13T10:49:25Z")
     out = agenda.query(env, jour="2026-11-18")
@@ -105,7 +104,6 @@ def test_bookmarklet_import_endpoint(env):
 def test_official_schedule_replaces_planner_meetings(env):
     from cop_corpus import agenda, db
 
-    agenda.ensure_schema(env)
     db.meta_set(env, "agenda_planner_built", "2026-11-09")
     agenda._upsert(env, [dict(key="planner:cal:1", kind="reunion", days=[18], start="10:00", end="11:00", room="X",
                               title="Old planner meeting", organisers=[], summary=None, speakers=None, topics=[],
@@ -128,7 +126,6 @@ def test_official_schedule_replaces_planner_meetings(env):
 def test_platform_overlays_real_times(env):
     from cop_corpus import agenda
 
-    agenda.ensure_schema(env)
     agenda._upsert(env, [dict(key="unfccc:1", kind="reunion", days=[18], start="10:00", end="11:00", room="Meeting Room 19",
                               title="COP 3(b) / CMA 3(b) Matters relating to Action for Climate Empowerment - Informal consultation",
                               organisers=[], summary=None, speakers=None, topics=[], type="Negotiations", access=None,

@@ -379,18 +379,13 @@ def reread_newsletters(conn, since: str | None = None, dry_run: bool = False) ->
                           doc_type=?, org=?, lineage_key=NULL, status='pending' WHERE id=?""",
                      (digest, str(raw.relative_to(config.DATA_DIR)), len(body), meta["title"], meta["published"],
                       meta["doc_type"], meta["org"], body_doc["id"]))
-        if _has_table(conn, "extraction_log"):
-            conn.execute("DELETE FROM extraction_log WHERE doc_id=?", (body_doc["id"],))
+        conn.execute("DELETE FROM extraction_log WHERE doc_id=?", (body_doc["id"],))
         conn.commit()
         ingest.index_document(conn, body_doc["id"])
         counts["remplacees"] += 1
     if not dry_run:
         renumber_mail_versions(conn)
     return counts
-
-
-def _has_table(conn, name: str) -> bool:
-    return bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone())
 
 
 def renumber_mail_versions(conn) -> int:

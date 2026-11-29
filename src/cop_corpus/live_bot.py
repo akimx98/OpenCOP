@@ -28,7 +28,6 @@ def handle(conn, chat_id, user: dict, cmd: str, arg: str, send) -> bool:
     """Traite une commande de la veille en direct ; renvoie False si elle n'en est pas une."""
     from . import i18n
 
-    live.ensure_schema(conn)
     lang = i18n.default_for(user)
 
     def T(fr: str, en: str) -> str:

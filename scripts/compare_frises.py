@@ -46,8 +46,6 @@ def main(argv: list[str]) -> int:
     path = argv[0] if argv else str(config.DB_PATH)
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=30)
     conn.row_factory = sqlite3.Row
-    # live.texts crée son schéma au premier appel : déjà en place en production, on le saute (base en lecture seule).
-    live._ready.add(str(config.DB_PATH))
     bad = 0
     for d in live.dossiers():
         slug = d["slug"]

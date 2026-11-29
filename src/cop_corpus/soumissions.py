@@ -45,33 +45,6 @@ COMPARE_CHARS = 8000       # extrait de chaque texte joint aux points analysés,
 POSITIONS_PER_DOC = 6      # points versés dans « qui veut quoi » par soumission (les plus forts)
 MAX_NEW_COMPARISONS = 4    # comparaisons nouvelles (appels IA) par requête « contre tout l'appel »
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS sub_calls (
-  id INTEGER PRIMARY KEY, title TEXT, issue TEXT, session TEXT, mandate TEXT, deadline TEXT, themes TEXT,
-  bodies TEXT, audience TEXT, call_type TEXT, open INTEGER, upcoming INTEGER, modified TEXT
-);
-CREATE TABLE IF NOT EXISTS sub_items (
-  id INTEGER PRIMARY KEY, call_id INTEGER, title TEXT, file_name TEXT, path TEXT, lang TEXT, submitted TEXT,
-  entity TEXT, entity_type TEXT, kind TEXT, co_submitters TEXT, modified TEXT,
-  doc_id INTEGER, status TEXT DEFAULT 'pending', tries INTEGER DEFAULT 0, error TEXT
-);
-CREATE INDEX IF NOT EXISTS sub_items_call ON sub_items(call_id);
-CREATE INDEX IF NOT EXISTS sub_items_entity ON sub_items(entity);
-CREATE INDEX IF NOT EXISTS sub_items_doc ON sub_items(doc_id);
-CREATE TABLE IF NOT EXISTS sub_actors (sub_id INTEGER, actor TEXT, role TEXT, PRIMARY KEY(sub_id, actor));
-CREATE INDEX IF NOT EXISTS sub_actors_actor ON sub_actors(actor);
-CREATE TABLE IF NOT EXISTS sub_call_dossiers (
-  call_id INTEGER, dossier TEXT, methode TEXT, score REAL, at TEXT, PRIMARY KEY(call_id, dossier)
-);
-CREATE INDEX IF NOT EXISTS sub_call_dossiers_dossier ON sub_call_dossiers(dossier);
-CREATE TABLE IF NOT EXISTS sub_analysis (
-  doc_id INTEGER PRIMARY KEY, sub_id INTEGER, summary TEXT, summary_en TEXT, matters TEXT, rejected INTEGER,
-  model TEXT, prompt TEXT, at TEXT, error TEXT
-);
-CREATE TABLE IF NOT EXISTS sub_comparisons (
-  key TEXT PRIMARY KEY, a_doc INTEGER, b_doc INTEGER, points TEXT, verdict TEXT, counts TEXT, model TEXT, at TEXT
-);
-"""
 
 LANGS = {"english": "en", "french": "fr", "spanish": "es", "russian": "ru", "chinese": "zh", "arabic": "ar"}
 STRENGTH = {0: "aucune position", 1: "constate", 2: "suggère", 3: "demande", 4: "exige"}
@@ -84,15 +57,6 @@ VERDICTS = {
     "non_aligne": ("Potentiellement non alignées", "Potentially not aligned"),
     "sans_objet": ("Pas de position substantielle commune", "No substantive position available"),
 }
-
-
-def ensure_schema(conn) -> None:
-    conn.executescript(SCHEMA)
-    if "iso3" not in {r[1] for r in conn.execute("PRAGMA table_info(sub_items)")}:
-        conn.execute("ALTER TABLE sub_items ADD COLUMN iso3 TEXT")  # pays de l'auteur (groupes.to_iso3)
-        conn.execute("CREATE INDEX IF NOT EXISTS sub_items_iso3 ON sub_items(iso3)")
-        conn.commit()
-    live.ensure_schema(conn)
 
 
 def log(msg: str) -> None:
@@ -245,7 +209,6 @@ def _get_json(client: fetch.Client, url: str) -> list[dict]:
 
 def sync_index(conn, client: fetch.Client) -> dict[str, int]:
     """Relève la liste des appels et des soumissions (métadonnées seulement, deux requêtes)."""
-    ensure_schema(conn)
     calls = _get_json(client, f"{API}/CallForSubmissions")
     subs = _get_json(client, f"{API}/Submissions")
     for c in calls:
@@ -342,7 +305,6 @@ def _meta(conn, item, call) -> dict[str, Any]:
 def download_pending(conn, client: fetch.Client, limit: int = 100, *, since: str | None = None,
                      parties_only: bool = False, call_id: int | None = None) -> dict[str, int]:
     """Télécharge et indexe les soumissions pas encore reçues, de la plus récente à la plus ancienne."""
-    ensure_schema(conn)
     where, params = ["status='pending'", "tries<3"], []
     if since:
         where.append("submitted>=?")
@@ -382,7 +344,6 @@ INDEX_EVERY_OFF = 86400   # hors session (config.SESSION=0)
 def harvest_tick(conn, client: fetch.Client, per_tick: int | None = None,
                  now: datetime | None = None) -> dict[str, Any]:
     """Un passage de la veille : index toutes les 30 min (24 h hors session), puis un lot de téléchargements."""
-    ensure_schema(conn)
     out: dict[str, Any] = {}
     last = db.meta_get(conn, "soumissions_index")
     age = ((now or datetime.now(timezone.utc)) - datetime.strptime(last, "%Y-%m-%dT%H:%M:%SZ").replace(
@@ -436,7 +397,6 @@ def _item_public(conn, it, with_analysis: bool = False) -> dict[str, Any]:
 
 def list_calls(conn, *, requete: str | None = None, theme: str | None = None, session: str | None = None,
                ouverts: bool = False, limite: int = 40, dossier: str | None = None) -> list[dict[str, Any]]:
-    ensure_schema(conn)
     where, params = ["1=1"], []
     if dossier:
         where.append("c.id IN (SELECT call_id FROM sub_call_dossiers WHERE dossier=?)")
@@ -462,7 +422,6 @@ def list_calls(conn, *, requete: str | None = None, theme: str | None = None, se
 
 
 def call_detail(conn, call_id: int, *, parties_only: bool = False) -> dict[str, Any] | None:
-    ensure_schema(conn)
     c = conn.execute("SELECT * FROM sub_calls WHERE id=?", (call_id,)).fetchone()
     if not c:
         return None
@@ -493,7 +452,6 @@ def _actor_items(conn, name: str, call_id: int | None = None, indexed_only: bool
     avec la liste des noms proches (« Mali » ne renvoie jamais la Somalie)."""
     from .positions import normalize_actor
 
-    ensure_schema(conn)
     actor = normalize_actor(name)
     rows = conn.execute(
         f"""SELECT DISTINCT i.*, c.title ctitle, c.session csession FROM sub_actors a JOIN sub_items i ON i.id=a.sub_id
@@ -515,12 +473,10 @@ def by_entity(conn, entity: str, limite: int = 60) -> list[dict[str, Any]]:
 
 
 def item_for_doc(conn, doc_id: int):
-    ensure_schema(conn)
     return conn.execute("SELECT * FROM sub_items WHERE doc_id=? ORDER BY id DESC LIMIT 1", (doc_id,)).fetchone()
 
 
 def stats(conn) -> dict[str, Any]:
-    ensure_schema(conn)
     r = conn.execute("""SELECT COUNT(*) n, SUM(kind='party') np, SUM(doc_id IS NOT NULL) got,
                           SUM(status='pending') pend, SUM(status IN ('skipped','error')) ko FROM sub_items""").fetchone()
     a = conn.execute("SELECT COUNT(*) FROM sub_analysis WHERE error IS NULL").fetchone()[0]
@@ -585,7 +541,6 @@ def _quote_ok(quote: str, hay: str) -> bool:
 
 
 def analysis(conn, doc_id: int) -> dict[str, Any] | None:
-    ensure_schema(conn)
     a = conn.execute("SELECT * FROM sub_analysis WHERE doc_id=?", (doc_id,)).fetchone()
     if not a or (a["prompt"] or "") != PROMPT_VERSION:
         return None  # pas d'analyse, ou analyse faite avec une autre version du prompt / de l'échelle
@@ -600,7 +555,6 @@ def analysis(conn, doc_id: int) -> dict[str, Any] | None:
 
 def analyze(conn, doc_id: int, *, force: bool = False) -> dict[str, Any]:
     """Résumé et points soulevés (force du langage, citation vérifiée). Mis en cache."""
-    ensure_schema(conn)
     if not force:
         cached = analysis(conn, doc_id)
         if cached and not cached.get("erreur"):
@@ -675,7 +629,6 @@ def analyze(conn, doc_id: int, *, force: bool = False) -> dict[str, Any]:
 
 
 def pending_analysis(conn, limit: int = 5) -> list[int]:
-    ensure_schema(conn)
     rows = conn.execute(
         """SELECT i.doc_id FROM sub_items i JOIN documents d ON d.id=i.doc_id
            LEFT JOIN sub_analysis a ON a.doc_id=i.doc_id
@@ -803,7 +756,6 @@ def _who(conn, doc_id: int) -> str:
 
 def compare(conn, doc_a: int, doc_b: int, *, force: bool = False) -> dict[str, Any]:
     """Compare deux soumissions point par point ; verdict par règles fixes. Mis en cache (paire non ordonnée)."""
-    ensure_schema(conn)
     if doc_a == doc_b:
         raise ValueError("deux documents différents sont nécessaires")
     lo, hi = sorted((doc_a, doc_b))
@@ -832,7 +784,6 @@ def compare(conn, doc_a: int, doc_b: int, *, force: bool = False) -> dict[str, A
 
 def cached_comparison(conn, doc_a: int, doc_b: int) -> dict[str, Any] | None:
     """Dernière comparaison en cache pour la paire (calculée par le serveur ou qualifiée par le LLM d'un client)."""
-    ensure_schema(conn)
     lo, hi = sorted((doc_a, doc_b))
     row = conn.execute("SELECT * FROM sub_comparisons WHERE a_doc=? AND b_doc=? AND key LIKE ? ORDER BY at DESC LIMIT 1",
                        (lo, hi, f"{lo}|{hi}|{PROMPT_VERSION}|%")).fetchone()
@@ -927,7 +878,6 @@ def resolve_pair_info(conn, a: str, b: str, appel: int | None = None,
     de préférence dans le même appel (le plus récent auquel les deux ont répondu, ou `appel`).
     Renvoie {doc_a, doc_b, appel (commun ou None), appels_communs (tous, du plus récent au plus ancien)}.
     Nom inconnu → UnknownActor avec des noms proches."""
-    ensure_schema(conn)
 
     def items(ref: str) -> list:
         if str(ref).strip().isdigit():
@@ -1003,7 +953,6 @@ def latest_doc(conn, ref: str, appel: int | None = None) -> int:
     if str(ref).strip().isdigit():
         return int(ref)
     return _actor_items(conn, ref, appel, indexed_only=True)[0]["doc_id"]
-
 
 
 # --- rattachement des appels aux dossiers de négociation ------------------------------------------------------
@@ -1102,7 +1051,6 @@ def points_dossier(conn, call_id: int) -> tuple[str, float] | None:
 
 def map_calls(conn) -> dict[str, int]:
     """(Re)calcule les rattachements automatiques ; les rattachements manuels sont conservés tels quels."""
-    ensure_schema(conn)
     manual = {r[0] for r in conn.execute("SELECT DISTINCT call_id FROM sub_call_dossiers WHERE methode='manuel'")}
     conn.execute("DELETE FROM sub_call_dossiers WHERE methode<>'manuel'")
     now = live.now_iso()
@@ -1133,7 +1081,6 @@ NO_DOSSIER = "aucun"  # rattachement manuel « cet appel ne relève d'aucun doss
 def set_manual(conn, call_id: int, dossiers: list[str]) -> list[str]:
     """Rattachement à la main (remplace tout rattachement de l'appel). Liste vide : ligne NO_DOSSIER, qui empêche
     les règles de le rattacher et n'apparaît dans aucun dossier."""
-    ensure_schema(conn)
     slugs = [live.dossier_from_alias(d) or d for d in dossiers]
     unknown = [d for d in slugs if not live.dossier(d)]
     if unknown:
@@ -1146,7 +1093,6 @@ def set_manual(conn, call_id: int, dossiers: list[str]) -> list[str]:
 
 
 def dossier_call_ids(conn, slug: str) -> list[int]:
-    ensure_schema(conn)
     return [r[0] for r in conn.execute("SELECT call_id FROM sub_call_dossiers WHERE dossier=?", (slug,))]
 
 
@@ -1171,7 +1117,6 @@ AUTHORS_SHOWN = 25  # au-delà, un appel très suivi (≈120 auteurs) noie la ru
 def dossier_section(conn, slug: str, *, limit: int = 10, recent_days: int = 365) -> dict[str, Any]:
     """Rubrique « soumissions » d'un dossier : appels liés (compacts), auteurs pour les appels récents ou de la session,
     alignements déjà calculés."""
-    ensure_schema(conn)
     rows = conn.execute(
         f"""SELECT c.*, m.methode, m.score, COUNT(i.id) n, SUM(i.kind='party') np, MAX(i.submitted) last
             FROM sub_call_dossiers m JOIN sub_calls c ON c.id=m.call_id LEFT JOIN sub_items i ON i.call_id=c.id
@@ -1211,7 +1156,6 @@ def alignment_matrix(conn, slug: str, actors: list[str]) -> dict[str, Any]:
     appel du dossier, ou « à calculer » (aucun appel IA ici)."""
     from .positions import normalize_actor
 
-    ensure_schema(conn)
     calls = set(dossier_call_ids(conn, slug))
     names = list(dict.fromkeys(normalize_actor(a) for a in actors))
     docs: dict[str, list[tuple[str, int, int]]] = {}  # acteur → [(date, call, doc)]
@@ -1435,7 +1379,6 @@ def compare_actors(conn, a: str, b: str, *, appel: int | None = None, dossier: s
     return {k: v for k, v in out.items() if v is not None}
 
 
-
 # --- analyse et comparaison faites par le LLM du CLIENT (MCP) : le serveur fournit le texte et applique les règles ------
 
 CLIENT_ANALYSE_GUIDE = (
@@ -1484,7 +1427,6 @@ def score_client(conn, doc_a: int, doc_b: int, qualifications: list[dict]) -> di
     """Qualifications fournies par le LLM du client → citations vérifiées → indication par règles fixes (verdict).
     Une force ≥ 3 sans citation retrouvée mot pour mot dans le document est ramenée à 2 (ne compte pas comme
     « langage fort ») et signalée. Résultat gardé en cache (`model='client'`) pour les alignements des dossiers."""
-    ensure_schema(conn)
     if doc_a == doc_b:
         raise ValueError("deux documents différents sont nécessaires")
     pts, unverified = [], 0

@@ -44,27 +44,11 @@ SOURCE_LABELS = {"cop31.tr": "Programme officiel de la Présidence COP31 (cop31.
 SIDE_EVENTS = "Side events officiels CCNUCC"
 EXTRA_DIR = Path(__file__).resolve().parents[2] / "catalog" / "pavillons"
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS pav_events (
-  key TEXT PRIMARY KEY, source TEXT, zone TEXT, date TEXT, start TEXT, end TEXT, area TEXT, pavilion TEXT,
-  organizer TEXT, title TEXT, description TEXT, speakers TEXT, session_type TEXT, themes TEXT, subtopics TEXT,
-  keywords TEXT, organiser_types TEXT, participation TEXT, audience TEXT, cancelled INTEGER DEFAULT 0, link TEXT,
-  fetched_at TEXT, vec_hash TEXT, vec BLOB
-);
-CREATE INDEX IF NOT EXISTS pav_events_pavilion ON pav_events(pavilion);
-CREATE VIRTUAL TABLE IF NOT EXISTS pav_fts USING fts5(
-  key UNINDEXED, title, description, pavilion, organizer, tags, speakers, tokenize='unicode61 remove_diacritics 2'
-);
-"""
 
 FIELDS = ["key", "source", "zone", "date", "start", "end", "area", "pavilion", "organizer", "title", "description",
           "speakers", "session_type", "themes", "subtopics", "keywords", "organiser_types", "participation",
           "audience", "cancelled", "link"]
 LISTS = ["speakers", "themes", "subtopics", "keywords", "organiser_types", "participation", "audience"]
-
-
-def ensure_schema(conn) -> None:
-    conn.executescript(SCHEMA)
 
 
 def log(msg: str) -> None:
@@ -249,7 +233,6 @@ def extract_speakers(text: str) -> list[dict[str, str]]:
 def from_agenda(conn) -> list[dict[str, Any]]:
     from . import agenda
 
-    agenda.ensure_schema(conn)
     se_src = agenda._side_event_source(conn)
     out = []
     for r in conn.execute("SELECT * FROM agenda_events WHERE (kind='side_event' AND source=?) OR kind='hors_site'",
@@ -417,7 +400,6 @@ def merge_external(conn, events: list[dict], pattern: str, source: str) -> dict[
 
 
 def sync(conn, client: fetch.Client, min_events: int = 200, force_ext: bool = False) -> dict[str, Any]:
-    ensure_schema(conn)
     out: dict[str, Any] = {}
     now = db.now()
     for zone, url in SOURCES.items():
@@ -536,7 +518,6 @@ def search(conn, sujet: str | None = None, pavillon: str | None = None, jour: st
            zone: str | None = None, source: str | None = None, mode: str = "hybride", seuil: float = 0.42,
            limit: int = 300) -> list[dict[str, Any]]:
     """Événements correspondants, chacun avec `correspondance` (mots, sens ou les deux) et un score."""
-    ensure_schema(conn)
     where, params = _filters(pavillon, jour, zone, source)
     base = {r["key"]: dict(r) for r in conn.execute(
         f"SELECT * FROM pav_events WHERE {' AND '.join(where)}", params)}
@@ -594,7 +575,6 @@ def _event_out(r: dict, resume: int = 450) -> dict[str, Any]:
 
 def query(conn, sujet: str | None = None, pavillon: str | None = None, jour: str | None = None,
           zone: str | None = None, mode: str = "hybride", limite: int = 80, resume: int = 450) -> dict[str, Any]:
-    ensure_schema(conn)
     if not db.meta_get(conn, "pav_synced_at"):
         return {"erreur": "programme des pavillons pas encore relevé (cop pavillons-sync)"}
     rows = search(conn, sujet, pavillon, jour, zone, mode=mode, limit=2000)
@@ -636,7 +616,6 @@ def query(conn, sujet: str | None = None, pavillon: str | None = None, jour: str
 
 
 def coverage(conn) -> dict[str, Any]:
-    ensure_schema(conn)
     rows = conn.execute(
         """SELECT pavilion, zone, source, COUNT(*) n, SUM(length(description)>80) avec_resume,
                   SUM(speakers!='[]') avec_intervenants, MIN(date) premier, MAX(date) dernier
@@ -659,7 +638,6 @@ def event(conn, key: str) -> dict[str, Any]:
 
 
 def export(conn, path: Path) -> int:
-    ensure_schema(conn)
     rows = [dict(r) for r in conn.execute(f"SELECT {','.join(FIELDS)}, fetched_at FROM pav_events "
                                           "ORDER BY pavilion, date, start")]
     for r in rows:
@@ -682,7 +660,6 @@ def export(conn, path: Path) -> int:
 def for_programme(conn, sujet: str | None, jour: str | None, limit: int = 25, seuil: float = 0.45) -> dict[str, Any]:
     """Événements de pavillons et hubs (hors side events officiels, déjà dans `programme`) pour un jour et un sujet,
     triés par heure : réponse à « aujourd'hui, quels événements de pavillons sur mes sujets ? »."""
-    ensure_schema(conn)
     if not db.meta_get(conn, "pav_synced_at"):
         return {"evenements": [], "note": "programme des pavillons pas encore relevé"}
     rows = [r for r in search(conn, sujet, jour=jour, mode="hybride", seuil=seuil, limit=400)

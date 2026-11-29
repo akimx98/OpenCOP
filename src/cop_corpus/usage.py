@@ -35,27 +35,6 @@ KEEP_DAYS = config.USAGE_KEEP_DAYS
 DEMO_KEEP_DAYS = config.DEMO_KEEP_DAYS
 SESSION_GAP_MIN = 15   # deux appels d'un même compte à moins de 15 min : même « conversation »
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS usage_events (
-  id       INTEGER PRIMARY KEY,
-  at       TEXT NOT NULL,   -- UTC, à la seconde
-  channel  TEXT NOT NULL,   -- mcp | telegram | web
-  kind     TEXT NOT NULL,   -- tool | prompt | connect | command | page
-  name     TEXT,            -- outil, prompt, commande ou page
-  uid      TEXT,            -- pseudonyme du compte (NULL : visiteur anonyme)
-  client   TEXT,            -- client LLM (clientInfo à la connexion, sinon User-Agent)
-  lang     TEXT,
-  dossiers TEXT,            -- slugs détectés, séparés par des virgules
-  params   TEXT,            -- JSON : paramètres non textuels (filtres, cotes, partie…)
-  text     TEXT,            -- JSON : paramètres en texte libre ; effacé après COP_USAGE_TEXT_DAYS jours
-  n        INTEGER,         -- nombre de résultats principaux
-  outcome  TEXT,            -- ok | vide | partiel | refus | erreur
-  ms       INTEGER,
-  detail   TEXT             -- message d'erreur court
-);
-CREATE INDEX IF NOT EXISTS usage_at ON usage_events(at);
-CREATE INDEX IF NOT EXISTS usage_uid ON usage_events(uid, at);
-"""
 
 # Issues dont on garde le texte libre (et elles seules) : les recherches qui n'ont rien trouvé, pour combler le corpus.
 MISSES = {"vide", "partiel", "refus"}
@@ -92,16 +71,6 @@ FAMILIES = {
 FAMILY_OF = {name: fam for fam, names in FAMILIES.items() for name in names}
 FAMILY_LABELS = {"veille": "Veille", "negociation": "Négociation", "agenda": "Agenda", "verification": "Recherche, vérification",
                  "decouverte": "Découverte", "contribution": "Contribution", "mixte": "Mixte"}
-
-_ready: set[str] = set()
-
-
-def ensure_schema(conn) -> None:
-    key = str(config.DB_PATH)
-    if key not in _ready:
-        conn.executescript(SCHEMA)
-        _ready.add(key)
-
 
 def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -163,7 +132,6 @@ def record(channel: str, kind: str, name: str | None, user: dict | None = None, 
         return
     try:
         conn = conn or db.get()
-        ensure_schema(conn)
         args = {k: v for k, v in (args or {}).items() if v not in (None, "", [], {}) and k != "ctx"}
         free = {k: v for k, v in args.items() if k in FREE_TEXT}
         params = {k: v for k, v in args.items() if k not in FREE_TEXT}
@@ -349,7 +317,6 @@ def _purge_anonymous_docs(conn) -> int:
 
 
 def purge(conn) -> dict[str, int]:
-    ensure_schema(conn)
     now = datetime.now(timezone.utc)
     iso = lambda d: (now - timedelta(days=d)).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
     out = {
@@ -359,24 +326,20 @@ def purge(conn) -> dict[str, int]:
     }
     conn.commit()
     out["pages_anonymes_supprimees"] = _purge_anonymous_docs(conn)
-    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='demo_answers'").fetchone():
-        out["demo_supprimees"] = conn.execute("DELETE FROM demo_answers WHERE created_at<?",
-                                              (iso(DEMO_KEEP_DAYS),)).rowcount
-        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversations'").fetchone():
-            conn.execute("DELETE FROM conversations WHERE NOT EXISTS (SELECT 1 FROM demo_answers a "
-                         "WHERE a.conv_id=conversations.id) AND updated_at<?", (iso(DEMO_KEEP_DAYS),))
+    out["demo_supprimees"] = conn.execute("DELETE FROM demo_answers WHERE created_at<?",
+                                          (iso(DEMO_KEEP_DAYS),)).rowcount
+    conn.execute("DELETE FROM conversations WHERE NOT EXISTS (SELECT 1 FROM demo_answers a "
+                 "WHERE a.conv_id=conversations.id) AND updated_at<?", (iso(DEMO_KEEP_DAYS),))
     conn.commit()
     return out
 
 
 def forget_user(conn, user_id: int, demo: bool = True) -> None:
     """Suppression de compte (ou opposition) : ses événements, et à la suppression ses questions de démo."""
-    ensure_schema(conn)
     conn.execute("DELETE FROM usage_events WHERE uid=?", (uid(user_id),))
-    if demo and conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='demo_answers'").fetchone():
+    if demo:
         conn.execute("DELETE FROM demo_answers WHERE user_id=?", (user_id,))
-        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversations'").fetchone():
-            conn.execute("DELETE FROM conversations WHERE user_id=?", (user_id,))
+        conn.execute("DELETE FROM conversations WHERE user_id=?", (user_id,))
 
 
 # --- statistiques (page /admin/usage) ----------------------------------------------------------------------------------
@@ -407,7 +370,6 @@ def _family(names: Counter) -> str:
 
 
 def stats(conn, days: int = 7, include_admins: bool = False) -> dict[str, Any]:
-    ensure_schema(conn)
     since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
     users = [dict(r) for r in conn.execute(
         "SELECT id, is_admin, can_restricted, source, profil, organisation, created_at, telegram_chat_id IS NOT NULL AS tg"
@@ -559,14 +521,13 @@ def stats(conn, days: int = 7, include_admins: bool = False) -> dict[str, Any]:
 
     # Démo publique (table propre)
     demo = {"questions": 0, "langues": [], "dossiers": []}
-    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='demo_answers'").fetchone():
-        admin_ids = {u["id"] for u in users if u["is_admin"]}
-        qs = [q for q in conn.execute("SELECT lang, question, error, user_id FROM demo_answers WHERE created_at>=?",
-                                      (since,)).fetchall() if include_admins or q["user_id"] not in admin_ids]
-        demo["questions"] = len(qs)
-        demo["erreurs"] = sum(1 for q in qs if q["error"])
-        demo["langues"] = Counter(q["lang"] or "?" for q in qs).most_common()
-        demo["dossiers"] = Counter(s for q in qs for s in detect_dossiers(q["question"])).most_common(10)
+    admin_ids = {u["id"] for u in users if u["is_admin"]}
+    qs = [q for q in conn.execute("SELECT lang, question, error, user_id FROM demo_answers WHERE created_at>=?",
+                                  (since,)).fetchall() if include_admins or q["user_id"] not in admin_ids]
+    demo["questions"] = len(qs)
+    demo["erreurs"] = sum(1 for q in qs if q["error"])
+    demo["langues"] = Counter(q["lang"] or "?" for q in qs).most_common()
+    demo["dossiers"] = Counter(s for q in qs for s in detect_dossiers(q["question"])).most_common(10)
 
     first = conn.execute("SELECT MIN(at) FROM usage_events").fetchone()[0]
     return {"jours": days, "depuis": since, "journal_depuis": first, "canaux": channels, "par_jour": per_day,

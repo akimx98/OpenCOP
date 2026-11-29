@@ -763,7 +763,6 @@ def test_repli_pas_renvoye_au_retour_de_la_base(env, admin_chat, wd):  # noqa: F
             raise sqlite3.OperationalError("database is locked")
 
     monitor.admin_chats(env)                                          # destinataires connus du repli
-    monitor._ensure(env)
     place, err = "chien de garde : hb:veille", "Blocage: boucle arrêtée"
     assert monitor.report(place, err, conn=Locked(), background=False, urgent=True)
     assert len(admin_chat) == 1 and "base indisponible" in admin_chat[0][1]

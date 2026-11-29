@@ -30,10 +30,8 @@ def env(tmp_path, monkeypatch):
     db._local.__dict__.clear()
     for mod in ("embed", "auth", "search", "ingest", "alerts", "diff", "telegram", "mailin", "web", "web_live"):
         importlib.reload(importlib.import_module(f"cop_corpus.{mod}"))
-    from cop_corpus import live, mailout, usage
+    from cop_corpus import mailout
 
-    live._ready.clear()
-    usage._ready.clear()
     outbox: list[tuple[str, str]] = []
     monkeypatch.setattr(mailout, "send", lambda to, subject, text, **kw: outbox.append((to, subject)) or True)
     return db.get(), outbox
@@ -452,12 +450,16 @@ def test_backfill_is_idempotent(env):
     conn.execute("UPDATE users SET email_verified_at=NULL, telegram_trusted=NULL WHERE email='old@x.org'")
     conn.execute("DELETE FROM meta WHERE key='auth_backfill_v1'")   # comme si le processus était mort avant
     conn.commit()
-    db._migrate(conn)
+    conn.execute("UPDATE meta SET value='1' WHERE key='schema_version'")   # rejoue l'étape 2 (données)
+    conn.commit()
+    db.migrate(conn)
     row = conn.execute("SELECT email_verified_at, telegram_trusted FROM users WHERE email='old@x.org'").fetchone()
     assert row["email_verified_at"] == "2026-11-01" and row["telegram_trusted"] == 1
     conn.execute("INSERT INTO users(email, created_at) VALUES('new@x.org', '2026-11-19')")
     conn.commit()
-    db._migrate(conn)                                                   # drapeau posé : les nouveaux restent à prouver
+    conn.execute("UPDATE meta SET value='1' WHERE key='schema_version'")   # rejoue l'étape 2 (données)
+    conn.commit()
+    db.migrate(conn)   # drapeau posé : les nouveaux restent à prouver
     assert conn.execute("SELECT email_verified_at FROM users WHERE email='new@x.org'").fetchone()[0] is None
 
 

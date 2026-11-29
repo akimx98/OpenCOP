@@ -223,9 +223,8 @@ def test_page_document_anonyme_non_mesuree(env):  # noqa: F811
     from starlette.applications import Starlette
     from starlette.testclient import TestClient
 
-    from cop_corpus import auth, ingest, usage, web, web_live
+    from cop_corpus import auth, ingest, web, web_live
 
-    usage.ensure_schema(env)
     doc_id, _, _ = ingest.ingest_bytes(env, ("Public climate finance text. " * 20).encode(),
                                        url="https://x/a.txt", filename="a.txt")
     env.execute("UPDATE documents SET status='indexed' WHERE id=?", (doc_id,))
@@ -246,7 +245,6 @@ def test_page_document_anonyme_non_mesuree(env):  # noqa: F811
 def test_purge_des_pages_anonymes_par_lots(env, monkeypatch):  # noqa: F811
     from cop_corpus import usage
 
-    usage.ensure_schema(env)
     assert usage.PURGE_BATCH == 5000
     monkeypatch.setattr(usage, "PURGE_BATCH", 50)
     now = _fmt(datetime.now(timezone.utc))

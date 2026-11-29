@@ -30,9 +30,6 @@ def env(tmp_path, monkeypatch):
     db._local.__dict__.clear()
     for mod in ("embed", "auth", "search", "ingest", "alerts", "diff", "telegram", "mailin"):
         importlib.reload(importlib.import_module(f"cop_corpus.{mod}"))
-    from cop_corpus import live
-
-    live._ready.clear()
     return db.get()
 
 
@@ -195,7 +192,6 @@ V2 = V1 + "3. Requests the secretariat to prepare the memorandum.\n"
 def _texts(conn):
     from cop_corpus import ingest, live
 
-    live.ensure_schema(conn)
     docs = []
     for name, text in (("ctc1", V1), ("ctc2", V2)):
         d, _, st = ingest.ingest_bytes(conn, text.encode(), url=f"https://docs.test/{name}.txt", filename=f"{name}.txt",

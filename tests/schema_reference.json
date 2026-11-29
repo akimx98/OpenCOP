@@ -1,0 +1,3445 @@
+{
+ "index": {
+  "agenda_events_kind": {
+   "colonnes": [
+    "kind",
+    "source"
+   ],
+   "partiel": 0,
+   "table": "agenda_events",
+   "unique": 0
+  },
+  "conversations_user": {
+   "colonnes": [
+    "user_id",
+    "updated_at"
+   ],
+   "partiel": 0,
+   "table": "conversations",
+   "unique": 0
+  },
+  "demo_answers_conv": {
+   "colonnes": [
+    "conv_id",
+    "created_at"
+   ],
+   "partiel": 0,
+   "table": "demo_answers",
+   "unique": 0
+  },
+  "demo_answers_ip": {
+   "colonnes": [
+    "ip_hash",
+    "created_at"
+   ],
+   "partiel": 0,
+   "table": "demo_answers",
+   "unique": 0
+  },
+  "demo_answers_session": {
+   "colonnes": [
+    "session"
+   ],
+   "partiel": 0,
+   "table": "demo_answers",
+   "unique": 0
+  },
+  "doc_sketch_h": {
+   "colonnes": [
+    "h"
+   ],
+   "partiel": 0,
+   "table": "doc_sketch",
+   "unique": 0
+  },
+  "documents_dup": {
+   "colonnes": [
+    "duplicate_of"
+   ],
+   "partiel": 0,
+   "table": "documents",
+   "unique": 0
+  },
+  "documents_lineage": {
+   "colonnes": [
+    "lineage_key"
+   ],
+   "partiel": 0,
+   "table": "documents",
+   "unique": 0
+  },
+  "documents_status": {
+   "colonnes": [
+    "status"
+   ],
+   "partiel": 0,
+   "table": "documents",
+   "unique": 0
+  },
+  "documents_url": {
+   "colonnes": [
+    "url"
+   ],
+   "partiel": 0,
+   "table": "documents",
+   "unique": 0
+  },
+  "grp_members_iso3": {
+   "colonnes": [
+    "iso3"
+   ],
+   "partiel": 0,
+   "table": "grp_members",
+   "unique": 0
+  },
+  "live_texts_dossier": {
+   "colonnes": [
+    "dossier",
+    "published"
+   ],
+   "partiel": 0,
+   "table": "live_texts",
+   "unique": 0
+  },
+  "notifications_user": {
+   "colonnes": [
+    "user_id",
+    "id"
+   ],
+   "partiel": 0,
+   "table": "notifications",
+   "unique": 0
+  },
+  "passages_doc": {
+   "colonnes": [
+    "doc_id",
+    "seq"
+   ],
+   "partiel": 0,
+   "table": "passages",
+   "unique": 0
+  },
+  "pav_events_pavilion": {
+   "colonnes": [
+    "pavilion"
+   ],
+   "partiel": 0,
+   "table": "pav_events",
+   "unique": 0
+  },
+  "positions_dossier": {
+   "colonnes": [
+    "dossier",
+    "actor"
+   ],
+   "partiel": 0,
+   "table": "positions",
+   "unique": 0
+  },
+  "social_posts_created": {
+   "colonnes": [
+    "created_at"
+   ],
+   "partiel": 0,
+   "table": "social_posts",
+   "unique": 0
+  },
+  "sqlite_autoindex_agenda_events_1": {
+   "colonnes": [
+    "key"
+   ],
+   "partiel": 0,
+   "table": "agenda_events",
+   "unique": 1
+  },
+  "sqlite_autoindex_conversations_1": {
+   "colonnes": [
+    "id"
+   ],
+   "partiel": 0,
+   "table": "conversations",
+   "unique": 1
+  },
+  "sqlite_autoindex_demo_answers_1": {
+   "colonnes": [
+    "id"
+   ],
+   "partiel": 0,
+   "table": "demo_answers",
+   "unique": 1
+  },
+  "sqlite_autoindex_doc_sketch_1": {
+   "colonnes": [
+    "doc_id",
+    "h"
+   ],
+   "partiel": 0,
+   "table": "doc_sketch",
+   "unique": 1
+  },
+  "sqlite_autoindex_documents_1": {
+   "colonnes": [
+    "sha256"
+   ],
+   "partiel": 0,
+   "table": "documents",
+   "unique": 1
+  },
+  "sqlite_autoindex_dossier_follows_1": {
+   "colonnes": [
+    "user_id",
+    "dossier"
+   ],
+   "partiel": 0,
+   "table": "dossier_follows",
+   "unique": 1
+  },
+  "sqlite_autoindex_dossier_frises_1": {
+   "colonnes": [
+    "slug",
+    "variant"
+   ],
+   "partiel": 0,
+   "table": "dossier_frises",
+   "unique": 1
+  },
+  "sqlite_autoindex_dossier_status_1": {
+   "colonnes": [
+    "cb_topic"
+   ],
+   "partiel": 0,
+   "table": "dossier_status",
+   "unique": 1
+  },
+  "sqlite_autoindex_emissions_1": {
+   "colonnes": [
+    "iso3",
+    "year",
+    "indicator",
+    "source"
+   ],
+   "partiel": 0,
+   "table": "emissions",
+   "unique": 1
+  },
+  "sqlite_autoindex_error_events_1": {
+   "colonnes": [
+    "key"
+   ],
+   "partiel": 0,
+   "table": "error_events",
+   "unique": 1
+  },
+  "sqlite_autoindex_grp_groups_1": {
+   "colonnes": [
+    "id"
+   ],
+   "partiel": 0,
+   "table": "grp_groups",
+   "unique": 1
+  },
+  "sqlite_autoindex_grp_members_1": {
+   "colonnes": [
+    "groupe",
+    "nom_source"
+   ],
+   "partiel": 0,
+   "table": "grp_members",
+   "unique": 1
+  },
+  "sqlite_autoindex_live_texts_1": {
+   "colonnes": [
+    "key"
+   ],
+   "partiel": 0,
+   "table": "live_texts",
+   "unique": 1
+  },
+  "sqlite_autoindex_meta_1": {
+   "colonnes": [
+    "key"
+   ],
+   "partiel": 0,
+   "table": "meta",
+   "unique": 1
+  },
+  "sqlite_autoindex_notifications_1": {
+   "colonnes": [
+    "user_id",
+    "subscription_id",
+    "doc_id"
+   ],
+   "partiel": 0,
+   "table": "notifications",
+   "unique": 1
+  },
+  "sqlite_autoindex_pav_events_1": {
+   "colonnes": [
+    "key"
+   ],
+   "partiel": 0,
+   "table": "pav_events",
+   "unique": 1
+  },
+  "sqlite_autoindex_positions_1": {
+   "colonnes": [
+    "key"
+   ],
+   "partiel": 0,
+   "table": "positions",
+   "unique": 1
+  },
+  "sqlite_autoindex_social_posts_1": {
+   "colonnes": [
+    "uri"
+   ],
+   "partiel": 0,
+   "table": "social_posts",
+   "unique": 1
+  },
+  "sqlite_autoindex_source_state_1": {
+   "colonnes": [
+    "source_id"
+   ],
+   "partiel": 0,
+   "table": "source_state",
+   "unique": 1
+  },
+  "sqlite_autoindex_sub_actors_1": {
+   "colonnes": [
+    "sub_id",
+    "actor"
+   ],
+   "partiel": 0,
+   "table": "sub_actors",
+   "unique": 1
+  },
+  "sqlite_autoindex_sub_call_dossiers_1": {
+   "colonnes": [
+    "call_id",
+    "dossier"
+   ],
+   "partiel": 0,
+   "table": "sub_call_dossiers",
+   "unique": 1
+  },
+  "sqlite_autoindex_sub_comparisons_1": {
+   "colonnes": [
+    "key"
+   ],
+   "partiel": 0,
+   "table": "sub_comparisons",
+   "unique": 1
+  },
+  "sqlite_autoindex_url_state_1": {
+   "colonnes": [
+    "url"
+   ],
+   "partiel": 0,
+   "table": "url_state",
+   "unique": 1
+  },
+  "sqlite_autoindex_users_1": {
+   "colonnes": [
+    "email"
+   ],
+   "partiel": 0,
+   "table": "users",
+   "unique": 1
+  },
+  "sqlite_autoindex_users_2": {
+   "colonnes": [
+    "token_hash"
+   ],
+   "partiel": 0,
+   "table": "users",
+   "unique": 1
+  },
+  "sqlite_autoindex_users_3": {
+   "colonnes": [
+    "telegram_code"
+   ],
+   "partiel": 0,
+   "table": "users",
+   "unique": 1
+  },
+  "sub_actors_actor": {
+   "colonnes": [
+    "actor"
+   ],
+   "partiel": 0,
+   "table": "sub_actors",
+   "unique": 0
+  },
+  "sub_call_dossiers_dossier": {
+   "colonnes": [
+    "dossier"
+   ],
+   "partiel": 0,
+   "table": "sub_call_dossiers",
+   "unique": 0
+  },
+  "sub_items_call": {
+   "colonnes": [
+    "call_id"
+   ],
+   "partiel": 0,
+   "table": "sub_items",
+   "unique": 0
+  },
+  "sub_items_doc": {
+   "colonnes": [
+    "doc_id"
+   ],
+   "partiel": 0,
+   "table": "sub_items",
+   "unique": 0
+  },
+  "sub_items_entity": {
+   "colonnes": [
+    "entity"
+   ],
+   "partiel": 0,
+   "table": "sub_items",
+   "unique": 0
+  },
+  "sub_items_iso3": {
+   "colonnes": [
+    "iso3"
+   ],
+   "partiel": 0,
+   "table": "sub_items",
+   "unique": 0
+  },
+  "usage_at": {
+   "colonnes": [
+    "at"
+   ],
+   "partiel": 0,
+   "table": "usage_events",
+   "unique": 0
+  },
+  "usage_uid": {
+   "colonnes": [
+    "uid",
+    "at"
+   ],
+   "partiel": 0,
+   "table": "usage_events",
+   "unique": 0
+  }
+ },
+ "tables": {
+  "agenda_events": {
+   "colonnes": [
+    [
+     "key",
+     "TEXT",
+     0,
+     null,
+     1
+    ],
+    [
+     "kind",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "source",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "days",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "start",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "end",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "room",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "title",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "organisers",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "summary",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "speakers",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "topics",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "type",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "access",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "link",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "note",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "fetched_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "agenda_overview": {
+   "colonnes": [
+    [
+     "day",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "text",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "fetched_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "briefs": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "dossier",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "created_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "period_start",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "body",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "sources",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "model",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "conversations": {
+   "colonnes": [
+    [
+     "id",
+     "TEXT",
+     0,
+     null,
+     1
+    ],
+    [
+     "user_id",
+     "INTEGER",
+     1,
+     null,
+     0
+    ],
+    [
+     "title",
+     "TEXT",
+     1,
+     null,
+     0
+    ],
+    [
+     "created_at",
+     "TEXT",
+     1,
+     null,
+     0
+    ],
+    [
+     "updated_at",
+     "TEXT",
+     1,
+     null,
+     0
+    ]
+   ]
+  },
+  "demo_answers": {
+   "colonnes": [
+    [
+     "id",
+     "TEXT",
+     0,
+     null,
+     1
+    ],
+    [
+     "created_at",
+     "TEXT",
+     1,
+     null,
+     0
+    ],
+    [
+     "session",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "ip_hash",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "user_id",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "lang",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "question",
+     "TEXT",
+     1,
+     null,
+     0
+    ],
+    [
+     "payload",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "cost",
+     "REAL",
+     0,
+     "0",
+     0
+    ],
+    [
+     "error",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "conv_id",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "doc_sketch": {
+   "colonnes": [
+    [
+     "doc_id",
+     "INTEGER",
+     1,
+     null,
+     1
+    ],
+    [
+     "h",
+     "INTEGER",
+     1,
+     null,
+     2
+    ]
+   ]
+  },
+  "documents": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "sha256",
+     "TEXT",
+     1,
+     null,
+     0
+    ],
+    [
+     "url",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "source_id",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "title",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "level",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "org",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "doc_type",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "session",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "symbol",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "parties",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "topics",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "lang",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "published",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "fetched_at",
+     "TEXT",
+     1,
+     null,
+     0
+    ],
+    [
+     "mime",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "raw_path",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "size",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "access",
+     "TEXT",
+     1,
+     "'public'",
+     0
+    ],
+    [
+     "lineage_key",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "version",
+     "INTEGER",
+     0,
+     "1",
+     0
+    ],
+    [
+     "status",
+     "TEXT",
+     1,
+     "'pending'",
+     0
+    ],
+    [
+     "error",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "n_pages",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "n_passages",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "uploaded_by",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "note",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "duplicate_of",
+     "INTEGER",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "dossier_follows": {
+   "colonnes": [
+    [
+     "user_id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "dossier",
+     "TEXT",
+     0,
+     null,
+     2
+    ],
+    [
+     "created_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "dossier_frises": {
+   "colonnes": [
+    [
+     "slug",
+     "TEXT",
+     1,
+     null,
+     1
+    ],
+    [
+     "variant",
+     "TEXT",
+     1,
+     null,
+     2
+    ],
+    [
+     "value",
+     "TEXT",
+     1,
+     null,
+     0
+    ],
+    [
+     "signature",
+     "TEXT",
+     1,
+     null,
+     0
+    ],
+    [
+     "computed_at",
+     "TEXT",
+     1,
+     null,
+     0
+    ],
+    [
+     "duration_ms",
+     "INTEGER",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "dossier_status": {
+   "colonnes": [
+    [
+     "cb_topic",
+     "TEXT",
+     0,
+     null,
+     1
+    ],
+    [
+     "dossier",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "status",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "updated_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "emissions": {
+   "colonnes": [
+    [
+     "iso3",
+     "TEXT",
+     0,
+     null,
+     1
+    ],
+    [
+     "country",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "year",
+     "INTEGER",
+     0,
+     null,
+     2
+    ],
+    [
+     "indicator",
+     "TEXT",
+     0,
+     null,
+     3
+    ],
+    [
+     "value",
+     "REAL",
+     0,
+     null,
+     0
+    ],
+    [
+     "unit",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "source",
+     "TEXT",
+     0,
+     null,
+     4
+    ]
+   ]
+  },
+  "error_events": {
+   "colonnes": [
+    [
+     "key",
+     "TEXT",
+     0,
+     null,
+     1
+    ],
+    [
+     "place",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "kind",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "message",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "first_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "last_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "count",
+     "INTEGER",
+     0,
+     "0",
+     0
+    ],
+    [
+     "unsent",
+     "INTEGER",
+     0,
+     "0",
+     0
+    ],
+    [
+     "sent_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "extraction_log": {
+   "colonnes": [
+    [
+     "doc_id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "at",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "model",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "n",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "error",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "fetch_log": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "ts",
+     "TEXT",
+     1,
+     null,
+     0
+    ],
+    [
+     "source_id",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "url",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "outcome",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "detail",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "field_notes": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "dossier",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "user_id",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "text",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "created_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "doc_id",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "via",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "grp_groups": {
+   "colonnes": [
+    [
+     "id",
+     "TEXT",
+     0,
+     null,
+     1
+    ],
+    [
+     "nom",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "type",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "source",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "attendu",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "n",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "statut",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "recupere_le",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "erreur",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "non_resolus",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "grp_members": {
+   "colonnes": [
+    [
+     "groupe",
+     "TEXT",
+     0,
+     null,
+     1
+    ],
+    [
+     "iso3",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "nom",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "nom_source",
+     "TEXT",
+     0,
+     null,
+     2
+    ],
+    [
+     "depuis",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "source",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "recupere_le",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "live_texts": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "key",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "body",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "agenda_item",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "symbol",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "title",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "cb_type",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "published",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "pdf_url",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "cb_topic",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "dossier",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "pages",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "brackets",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "options",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "note",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "first_seen",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "updated_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "doc_id",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "status",
+     "TEXT",
+     0,
+     "'a_recuperer'",
+     0
+    ],
+    [
+     "attempts",
+     "INTEGER",
+     0,
+     "0",
+     0
+    ],
+    [
+     "last_attempt",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "last_error",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "notified",
+     "INTEGER",
+     0,
+     "0",
+     0
+    ],
+    [
+     "diff_notified",
+     "INTEGER",
+     0,
+     "0",
+     0
+    ]
+   ]
+  },
+  "llm_usage": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "at",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "model",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "purpose",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "input_tokens",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "output_tokens",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "cost",
+     "REAL",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "login_codes": {
+   "colonnes": [
+    [
+     "user_id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "code_hash",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "expires",
+     "REAL",
+     0,
+     null,
+     0
+    ],
+    [
+     "tries",
+     "INTEGER",
+     0,
+     "0",
+     0
+    ],
+    [
+     "sent_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "fail_log",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "mail_inbox": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "received_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "mailbox",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "user_id",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "sender",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "subject",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "path",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "status",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "detail",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "doc_ids",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "meta": {
+   "colonnes": [
+    [
+     "key",
+     "TEXT",
+     0,
+     null,
+     1
+    ],
+    [
+     "value",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "notifications": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "user_id",
+     "INTEGER",
+     1,
+     null,
+     0
+    ],
+    [
+     "subscription_id",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "doc_id",
+     "INTEGER",
+     1,
+     null,
+     0
+    ],
+    [
+     "passage_id",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "snippet",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "created_at",
+     "TEXT",
+     1,
+     null,
+     0
+    ],
+    [
+     "telegram_sent_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "passages": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "doc_id",
+     "INTEGER",
+     1,
+     null,
+     0
+    ],
+    [
+     "seq",
+     "INTEGER",
+     1,
+     null,
+     0
+    ],
+    [
+     "page",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "para",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "text",
+     "TEXT",
+     1,
+     null,
+     0
+    ]
+   ]
+  },
+  "passages_fts": {
+   "colonnes": [
+    [
+     "text",
+     "",
+     0,
+     null,
+     0
+    ],
+    [
+     "title",
+     "",
+     0,
+     null,
+     0
+    ]
+   ],
+   "virtuelle": "CREATE VIRTUAL TABLE passages_fts USING fts5( text, title, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2' )"
+  },
+  "passages_fts_config": {
+   "colonnes": [
+    [
+     "k",
+     "",
+     1,
+     null,
+     1
+    ],
+    [
+     "v",
+     "",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "passages_fts_data": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "block",
+     "BLOB",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "passages_fts_docsize": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "sz",
+     "BLOB",
+     0,
+     null,
+     0
+    ],
+    [
+     "origin",
+     "INTEGER",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "passages_fts_idx": {
+   "colonnes": [
+    [
+     "segid",
+     "",
+     1,
+     null,
+     1
+    ],
+    [
+     "term",
+     "",
+     1,
+     null,
+     2
+    ],
+    [
+     "pgno",
+     "",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "pav_events": {
+   "colonnes": [
+    [
+     "key",
+     "TEXT",
+     0,
+     null,
+     1
+    ],
+    [
+     "source",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "zone",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "date",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "start",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "end",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "area",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "pavilion",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "organizer",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "title",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "description",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "speakers",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "session_type",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "themes",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "subtopics",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "keywords",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "organiser_types",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "participation",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "audience",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "cancelled",
+     "INTEGER",
+     0,
+     "0",
+     0
+    ],
+    [
+     "link",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "fetched_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "vec_hash",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "vec",
+     "BLOB",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "pav_fts": {
+   "colonnes": [
+    [
+     "key",
+     "",
+     0,
+     null,
+     0
+    ],
+    [
+     "title",
+     "",
+     0,
+     null,
+     0
+    ],
+    [
+     "description",
+     "",
+     0,
+     null,
+     0
+    ],
+    [
+     "pavilion",
+     "",
+     0,
+     null,
+     0
+    ],
+    [
+     "organizer",
+     "",
+     0,
+     null,
+     0
+    ],
+    [
+     "tags",
+     "",
+     0,
+     null,
+     0
+    ],
+    [
+     "speakers",
+     "",
+     0,
+     null,
+     0
+    ]
+   ],
+   "virtuelle": "CREATE VIRTUAL TABLE pav_fts USING fts5( key UNINDEXED, title, description, pavilion, organizer, tags, speakers, tokenize='unicode61 remove_diacritics 2' )"
+  },
+  "pav_fts_config": {
+   "colonnes": [
+    [
+     "k",
+     "",
+     1,
+     null,
+     1
+    ],
+    [
+     "v",
+     "",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "pav_fts_content": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "c0",
+     "",
+     0,
+     null,
+     0
+    ],
+    [
+     "c1",
+     "",
+     0,
+     null,
+     0
+    ],
+    [
+     "c2",
+     "",
+     0,
+     null,
+     0
+    ],
+    [
+     "c3",
+     "",
+     0,
+     null,
+     0
+    ],
+    [
+     "c4",
+     "",
+     0,
+     null,
+     0
+    ],
+    [
+     "c5",
+     "",
+     0,
+     null,
+     0
+    ],
+    [
+     "c6",
+     "",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "pav_fts_data": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "block",
+     "BLOB",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "pav_fts_docsize": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "sz",
+     "BLOB",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "pav_fts_idx": {
+   "colonnes": [
+    [
+     "segid",
+     "",
+     1,
+     null,
+     1
+    ],
+    [
+     "term",
+     "",
+     1,
+     null,
+     2
+    ],
+    [
+     "pgno",
+     "",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "positions": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "key",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "dossier",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "actor",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "issue",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "stance",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "summary",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "quote",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "source_kind",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "source_label",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "source_url",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "doc_id",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "said_on",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "created_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "access",
+     "TEXT",
+     0,
+     "'public'",
+     0
+    ]
+   ]
+  },
+  "social_posts": {
+   "colonnes": [
+    [
+     "uri",
+     "TEXT",
+     0,
+     null,
+     1
+    ],
+    [
+     "handle",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "author",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "level",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "text",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "url",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "created_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "fetched_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "links",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "extracted",
+     "INTEGER",
+     0,
+     "0",
+     0
+    ]
+   ]
+  },
+  "source_state": {
+   "colonnes": [
+    [
+     "source_id",
+     "TEXT",
+     0,
+     null,
+     1
+    ],
+    [
+     "last_run",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "last_result",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "failing_since",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "sub_actors": {
+   "colonnes": [
+    [
+     "sub_id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "actor",
+     "TEXT",
+     0,
+     null,
+     2
+    ],
+    [
+     "role",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "sub_analysis": {
+   "colonnes": [
+    [
+     "doc_id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "sub_id",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "summary",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "summary_en",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "matters",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "rejected",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "model",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "prompt",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "at",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "error",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "sub_call_dossiers": {
+   "colonnes": [
+    [
+     "call_id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "dossier",
+     "TEXT",
+     0,
+     null,
+     2
+    ],
+    [
+     "methode",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "score",
+     "REAL",
+     0,
+     null,
+     0
+    ],
+    [
+     "at",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "sub_calls": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "title",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "issue",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "session",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "mandate",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "deadline",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "themes",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "bodies",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "audience",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "call_type",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "open",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "upcoming",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "modified",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "sub_comparisons": {
+   "colonnes": [
+    [
+     "key",
+     "TEXT",
+     0,
+     null,
+     1
+    ],
+    [
+     "a_doc",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "b_doc",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "points",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "verdict",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "counts",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "model",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "at",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "sub_items": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "call_id",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "title",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "file_name",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "path",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "lang",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "submitted",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "entity",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "entity_type",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "kind",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "co_submitters",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "modified",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "doc_id",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "status",
+     "TEXT",
+     0,
+     "'pending'",
+     0
+    ],
+    [
+     "tries",
+     "INTEGER",
+     0,
+     "0",
+     0
+    ],
+    [
+     "error",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "iso3",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "subscriptions": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "user_id",
+     "INTEGER",
+     1,
+     null,
+     0
+    ],
+    [
+     "label",
+     "TEXT",
+     1,
+     null,
+     0
+    ],
+    [
+     "query",
+     "TEXT",
+     1,
+     null,
+     0
+    ],
+    [
+     "levels",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "doc_types",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "notify_telegram",
+     "INTEGER",
+     0,
+     "1",
+     0
+    ],
+    [
+     "active",
+     "INTEGER",
+     0,
+     "1",
+     0
+    ],
+    [
+     "created_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "url_state": {
+   "colonnes": [
+    [
+     "url",
+     "TEXT",
+     0,
+     null,
+     1
+    ],
+    [
+     "source_id",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "etag",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "last_modified",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "last_sha",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "last_status",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "last_checked",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "first_seen",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "usage_events": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "at",
+     "TEXT",
+     1,
+     null,
+     0
+    ],
+    [
+     "channel",
+     "TEXT",
+     1,
+     null,
+     0
+    ],
+    [
+     "kind",
+     "TEXT",
+     1,
+     null,
+     0
+    ],
+    [
+     "name",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "uid",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "client",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "lang",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "dossiers",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "params",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "text",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "n",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "outcome",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "ms",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "detail",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "users": {
+   "colonnes": [
+    [
+     "id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "email",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "name",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "token_hash",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "is_admin",
+     "INTEGER",
+     0,
+     "0",
+     0
+    ],
+    [
+     "can_restricted",
+     "INTEGER",
+     0,
+     "1",
+     0
+    ],
+    [
+     "telegram_chat_id",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "telegram_code",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "active",
+     "INTEGER",
+     0,
+     "1",
+     0
+    ],
+    [
+     "created_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "password_hash",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "token_enc",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "mail_code",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "organisation",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "source",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "lang",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "mcp_seen_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "session_epoch",
+     "INTEGER",
+     0,
+     "0",
+     0
+    ],
+    [
+     "email_verified_at",
+     "TEXT",
+     0,
+     null,
+     0
+    ],
+    [
+     "telegram_trusted",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "usage_optout",
+     "INTEGER",
+     0,
+     null,
+     0
+    ],
+    [
+     "profil",
+     "TEXT",
+     0,
+     null,
+     0
+    ]
+   ]
+  },
+  "vectors": {
+   "colonnes": [
+    [
+     "passage_id",
+     "INTEGER",
+     0,
+     null,
+     1
+    ],
+    [
+     "vec",
+     "BLOB",
+     1,
+     null,
+     0
+    ]
+   ]
+  }
+ },
+ "triggers": {},
+ "views": {}
+}

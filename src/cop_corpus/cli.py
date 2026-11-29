@@ -336,12 +336,10 @@ def cmd_reextraire(args) -> None:
         _print({"documents": len(ids), "ids": ids[:50]})
         return
     counts: dict[str, int] = {}
-    has_log = conn.execute("SELECT 1 FROM sqlite_master WHERE name='extraction_log'").fetchone()
     for i in ids:
         st = ingest.index_document(conn, i)
         counts[st] = counts.get(st, 0) + 1
-        if has_log:
-            conn.execute("DELETE FROM extraction_log WHERE doc_id=?", (i,))  # positions réextraites au passage suivant
+        conn.execute("DELETE FROM extraction_log WHERE doc_id=?", (i,))  # positions réextraites au passage suivant
     conn.commit()
     from . import enb
 
@@ -381,6 +379,31 @@ def cmd_doublons(args) -> None:
     if args.calculer:
         _print(doublons.backfill(conn, limit=args.limit, progress=lambda m: print(m, file=sys.stderr, flush=True)))
     _print(doublons.listing(conn, limit=args.limit or 100))
+
+
+def cmd_migrate(args) -> None:
+    """Migration du schéma (scripts/ship.sh la lance dans un conteneur jetable, avant de remplacer les conteneurs).
+    Code de sortie non nul : migration en échec (version inchangée), ou --check sur une base pas à jour."""
+    conn = db.connect(migrer=False)
+    v, cible = db.version(conn), len(db.STEPS)
+    if v == cible:
+        print(f"à jour ({v})")
+        return
+    if v > cible:
+        print(f"base en version {v}, plus récente que le code ({cible}) : rien n'est écrit")
+        sys.exit(1 if args.check else 0)
+    if args.check:
+        print(f"à migrer ({v} → {cible})")
+        sys.exit(1)
+    try:
+        avant, apres = db.migrate(conn)
+    except Exception:
+        import traceback
+
+        traceback.print_exc()
+        print(f"échec de la migration : la base reste en version {db.version(conn)}", file=sys.stderr)
+        sys.exit(1)
+    print(f"migrée ({avant} → {apres})")
 
 
 def cmd_mcp_stdio(args) -> None:
@@ -551,6 +574,9 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--limit", type=int)
     s.set_defaults(func=cmd_doublons)
 
+    s = sub.add_parser("migrate", help="migrer le schéma de la base (lancé par scripts/ship.sh avant la mise en service)")
+    s.add_argument("--check", action="store_true", help="dire seulement si la base est à jour (code 1 sinon)")
+    s.set_defaults(func=cmd_migrate)
     sub.add_parser("mcp-stdio", help="serveur MCP en stdio (usage local)").set_defaults(func=cmd_mcp_stdio)
 
     args = p.parse_args(argv)

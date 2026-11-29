@@ -22,17 +22,6 @@ from bs4 import BeautifulSoup
 
 from . import config, db, fetch
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS grp_groups (
-  id TEXT PRIMARY KEY, nom TEXT, type TEXT, source TEXT, attendu INTEGER, n INTEGER, statut TEXT,
-  recupere_le TEXT, erreur TEXT, non_resolus TEXT
-);
-CREATE TABLE IF NOT EXISTS grp_members (
-  groupe TEXT, iso3 TEXT, nom TEXT, nom_source TEXT, depuis TEXT, source TEXT, recupere_le TEXT,
-  PRIMARY KEY (groupe, nom_source)
-);
-CREATE INDEX IF NOT EXISTS grp_members_iso3 ON grp_members(iso3);
-"""
 
 # Variantes de noms (sources onusiennes, CCNUCC, AOSIS, G77) → ISO3. Complète les noms d'Our World in Data.
 VARIANTES = {
@@ -57,10 +46,6 @@ VARIANTES = {
 }
 
 UNFCCC_PAGE = "https://unfccc.int/process-and-meetings/parties-non-party-stakeholders/parties/party-groupings"
-
-
-def ensure_schema(conn) -> None:
-    conn.executescript(SCHEMA)
 
 
 def log(msg: str) -> None:
@@ -195,7 +180,6 @@ def _statut(g: dict, n: int) -> str:
 
 def sync(conn, client: fetch.Client) -> dict[str, Any]:
     """Relève toutes les listes sourcées. Une source en échec garde la dernière liste connue (statut « erreur »)."""
-    ensure_schema(conn)
     idx = iso_index(conn)
     pages: dict[str, bytes] = {}
     out: dict[str, Any] = {}
@@ -287,18 +271,15 @@ def group_id(name: str) -> str | None:
 
 
 def members(conn, gid: str) -> list[dict[str, Any]]:
-    ensure_schema(conn)
     return [dict(r) for r in conn.execute(
         "SELECT iso3, nom, depuis, source, recupere_le FROM grp_members WHERE groupe=? ORDER BY nom", (gid,))]
 
 
 def member_isos(conn, gid: str) -> set[str]:
-    ensure_schema(conn)
     return {r[0] for r in conn.execute("SELECT iso3 FROM grp_members WHERE groupe=? AND iso3 IS NOT NULL", (gid,))}
 
 
 def group_info(conn, gid: str) -> dict[str, Any]:
-    ensure_schema(conn)
     g = conn.execute("SELECT * FROM grp_groups WHERE id=?", (gid,)).fetchone()
     cat = next((x for x in catalog() if x["id"] == gid), {})
     out = {"groupe": gid, "nom": cat.get("nom"), "type": cat.get("type"), "source": cat.get("source"),
@@ -326,7 +307,6 @@ def group_info(conn, gid: str) -> dict[str, Any]:
 
 def groups_of(conn, party: str) -> list[dict[str, Any]]:
     """Groupes (à liste sourcée) dont une Partie est membre, avec la source de chaque appartenance."""
-    ensure_schema(conn)
     iso = to_iso3(party, iso_index(conn)) or (party.upper() if re.fullmatch(r"[A-Za-z]{3}", party.strip()) else None)
     if not iso:
         return []
@@ -336,7 +316,6 @@ def groups_of(conn, party: str) -> list[dict[str, Any]]:
 
 
 def query(conn, groupe: str | None = None, partie: str | None = None) -> dict[str, Any]:
-    ensure_schema(conn)
     if groupe:
         gid = group_id(groupe)
         if not gid:
@@ -357,17 +336,12 @@ def query(conn, groupe: str | None = None, partie: str | None = None) -> dict[st
 
 def party_filter_values(conn, gid: str) -> list[str]:
     """Valeurs à chercher dans documents.parties (JSON : noms CCNUCC des soumissions, ISO3 des NDC) pour un groupe."""
-    ensure_schema(conn)
     vals = set()
     for iso, nom in conn.execute("SELECT iso3, nom FROM grp_members WHERE groupe=?", (gid,)):
         vals.add(nom)
         if iso:
             vals.add(iso)
-            for c in conn.execute("SELECT DISTINCT country FROM emissions WHERE iso3=?", (iso,)) if _has_emissions(conn) else []:
+            for c in conn.execute("SELECT DISTINCT country FROM emissions WHERE iso3=?", (iso,)):
                 vals.add(c[0])
     vals.add(gid)
     return sorted(vals)
-
-
-def _has_emissions(conn) -> bool:
-    return conn.execute("SELECT 1 FROM sqlite_master WHERE name='emissions'").fetchone() is not None

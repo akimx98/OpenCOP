@@ -22,9 +22,6 @@ def env(tmp_path, monkeypatch):
     db._local.__dict__.clear()
     for mod in ("embed", "auth", "search", "ingest", "alerts", "diff", "telegram", "mailin"):
         importlib.reload(importlib.import_module(f"cop_corpus.{mod}"))
-    from cop_corpus import live
-
-    live._ready.clear()
     return db.get()
 
 
@@ -63,8 +60,6 @@ def test_ace_migration_moves_positions_and_follows(env):
     from cop_corpus import auth, db, live
 
     conn = env
-    live.ensure_schema(conn)
-    db.meta_set(conn, "migration_ace", "0")
     uid, _ = auth.create_user(conn, "a@b.c", "A")
     conn.execute("INSERT INTO dossier_follows(user_id,dossier,created_at) VALUES(?,?,?)",
                  (uid, "technologie-capacites", "2026-11-10"))
@@ -72,8 +67,11 @@ def test_ace_migration_moves_positions_and_follows(env):
         conn.execute("INSERT INTO positions(key,dossier,actor,issue,stance,summary,quote,source_kind,created_at,access) "
                      "VALUES(?,?,?,?,?,?,?,?,?,?)",
                      (key, "technologie-capacites", "EU", issue, "soutient", "s", "q", "extraction", "2026-11-12", "public"))
+    conn.execute("UPDATE meta SET value='0' WHERE key='migration_ace'")
     conn.commit()
-    live.migrate_ace(conn)
+    conn.execute("UPDATE meta SET value='1' WHERE key='schema_version'")   # rejoue l'étape 2 (données)
+    conn.commit()
+    db.migrate(conn)
     got = dict(conn.execute("SELECT key, dossier FROM positions").fetchall())
     assert got == {"k1": "ace", "k2": "technologie-capacites"}
     assert live.followed(conn, uid) == {"technologie-capacites", "ace"}
@@ -178,10 +176,9 @@ Action for Climate Empowerment
 
 
 def test_positions_sections_and_enb_sources(env, monkeypatch):
-    from cop_corpus import ingest, live, llm, positions
+    from cop_corpus import db, ingest, llm, positions
 
     conn = env
-    live.ensure_schema(conn)
     parts = positions.sections(G77_STATEMENT, max_chars=1400)
     assert len(parts) == 3 and parts[2].startswith("Action for Climate Empowerment")
     # Un document ENB entré par une autre voie (dépôt d'URL) est lu, grâce à son organisation.
@@ -210,15 +207,27 @@ def test_positions_sections_and_enb_sources(env, monkeypatch):
     assert positions.extract_doc(conn, doc) == 3 and len(calls) == 3
     assert {r[0] for r in conn.execute("SELECT dossier FROM positions")} == {"ace", "technologie-capacites"}
     # Relecture une seule fois des déclarations et comptes rendus déjà traités.
-    assert positions.requeue_for_sections(conn) >= 1
-    assert positions.requeue_for_sections(conn) == 0
+    def logged():
+        return {r[0] for r in conn.execute("SELECT doc_id FROM extraction_log")}
+
+    assert g77 in logged()
+    conn.execute("UPDATE meta SET value='0' WHERE key='positions_par_section_v1'")
+    conn.commit()
+    conn.execute("UPDATE meta SET value='1' WHERE key='schema_version'")   # rejoue l'étape 2 (données)
+    conn.commit()
+    db.migrate(conn)
+    assert g77 not in logged()
+    positions.extract_doc(conn, doc)                       # relu ; drapeau posé : pas relu une seconde fois
+    conn.execute("UPDATE meta SET value='1' WHERE key='schema_version'")   # rejoue l'étape 2 (données)
+    conn.commit()
+    db.migrate(conn)
+    assert g77 in logged()
 
 
 def test_positions_divisions_inside_group(env, monkeypatch):
-    from cop_corpus import groupes, live, mcp_server
+    from cop_corpus import groupes, mcp_server
 
     conn = env
-    live.ensure_schema(conn)
     _emissions(conn, [("IND", "India"), ("TUV", "Tuvalu")])
     monkeypatch.setattr(groupes, "catalog", lambda: [
         {"id": "G77 and China", "nom": "G77", "type": "onu", "source": "https://g77.test", "releve": "2026-11-17",

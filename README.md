@@ -53,6 +53,7 @@ cop doublons --calculer            # empreintes manquantes et doublons de conten
 cop ingest-file note.pdf --title "Note de coordination UE"       # dépôt local (restreint par défaut)
 cop serve --port 8000 --with-worker                              # tout en un, en local
 cop worker                                                       # veilleur + bot Telegram + récapitulatif 7 h et 19 h
+cop migrate [--check]                                            # schéma de la base (versionné ; lancé par ship.sh avant la mise en service)
 pytest
 ```
 

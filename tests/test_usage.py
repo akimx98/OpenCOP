@@ -21,10 +21,6 @@ def env(tmp_path, monkeypatch):
     db._local.__dict__.clear()
     for mod in ("embed", "auth", "search", "ingest", "alerts", "diff", "telegram", "mailin"):
         importlib.reload(importlib.import_module(f"cop_corpus.{mod}"))
-    from cop_corpus import live, usage
-
-    live._ready.clear()
-    usage._ready.clear()
     return db.get()
 
 
@@ -95,7 +91,6 @@ def test_retention_purge(env):
     from cop_corpus import usage
 
     conn = env
-    usage.ensure_schema(conn)
     rows = [("2020-01-01T00:00:00Z", '{"requete": "old"}'), ("2099-01-01T00:00:00Z", '{"requete": "new"}')]
     old_text = "2000-01-01T00:00:00Z"
     conn.execute("INSERT INTO usage_events(at,channel,kind,name,text) VALUES(?,?,?,?,?)",

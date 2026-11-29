@@ -42,20 +42,6 @@ CAL_TYPES = {"coord": "réunion de coordination", "mandated": "événement prév
 KINDS = {"side_event": "side event officiel (Blue Zone, accréditation requise)",
          "reunion": "réunion officielle du calendrier CCNUCC", "hors_site": "événement hors site ou pavillon"}
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS agenda_events (
-  key TEXT PRIMARY KEY, kind TEXT, source TEXT, days TEXT, start TEXT, end TEXT, room TEXT,
-  title TEXT, organisers TEXT, summary TEXT, speakers TEXT, topics TEXT, type TEXT, access TEXT,
-  link TEXT, note TEXT, fetched_at TEXT
-);
-CREATE INDEX IF NOT EXISTS agenda_events_kind ON agenda_events(kind, source);
-CREATE TABLE IF NOT EXISTS agenda_overview (day INTEGER PRIMARY KEY, text TEXT, fetched_at TEXT);
-"""
-
-
-def ensure_schema(conn) -> None:
-    conn.executescript(SCHEMA)
-
 
 def iso_day(day: int) -> str:
     return date(YEAR, MONTH, day).isoformat()
@@ -180,7 +166,6 @@ def _upsert(conn, events: list[dict], source: str, now: str) -> None:
 
 
 def sync_planner(conn, client: fetch.Client, min_events: int = 100) -> dict[str, Any]:
-    ensure_schema(conn)
     res = client.get(PLANNER_URL)
     if not res.ok:
         return {"erreur": f"planner : HTTP {res.status} {res.error or ''}".strip()}
@@ -357,7 +342,6 @@ def import_seors(conn, payload: dict[str, Any]) -> dict[str, Any]:
                 "title": "…", "orgs": ["…"] (facultatif), "cats": ["Water", …]}]}.
     Remplace le relevé SEORS précédent. Organisateurs, résumé et intervenants sont repris du planner pour le même
     événement (même jour, titre proche ou organisations communes). Renvoie les salles et horaires qui ont changé."""
-    ensure_schema(conn)
     rows = payload.get("events") or []
     if len(rows) < 50:
         raise ValueError(f"relevé SEORS trop court ({len(rows)} événements) : rien importé")
@@ -428,7 +412,6 @@ def import_unfccc_schedule(conn, payload: dict[str, Any]) -> dict[str, Any]:
     décisions, de la présidence, spéciaux, de l'Action climatique mondiale, conférences de presse. Les side events
     viennent de SEORS (même liste). Remplace le relevé précédent ; tant qu'il existe, il remplace aussi les réunions
     du planner (copie figée)."""
-    ensure_schema(conn)
     rows = payload.get("events") or []
     if len(rows) < 100:
         raise ValueError(f"calendrier trop court ({len(rows)} événements) : rien importé")
@@ -469,7 +452,6 @@ def import_platform(conn, payload: dict[str, Any]) -> dict[str, Any]:
     horaires réels du jour (séances prolongées), consultations de la présidence et des chefs de délégation qui ne
     sont pas encore au calendrier. Complète le calendrier officiel relevé (même source affichée) : une séance de
     même titre et même jour prend l'horaire réel ; une séance absente est ajoutée."""
-    ensure_schema(conn)
     rows = payload.get("sessions") or []
     at = payload.get("releve") or db.now()
     updated = added = 0
@@ -590,7 +572,6 @@ def _minutes(t: str | None) -> int:
 
 def query(conn, jour: str | int | None = None, sujet: str | None = None, types: list[str] | None = None,
           limit: int = 40, today: date | None = None) -> dict[str, Any]:
-    ensure_schema(conn)
     day = resolve_day(jour, today)
     kinds = [k for k in (types or ["side_event", "reunion"]) if k in KINDS] or list(KINDS)
     se_source = _side_event_source(conn)

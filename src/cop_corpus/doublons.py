@@ -27,20 +27,6 @@ MIN_WORDS = 120
 LEVEL_RANK = {"1": 0, "2": 1, "3": 2, "4": 3, "5": 4}
 _GENERIC = re.compile(r"^(t[ée]l[ée]charger|download|document|message|lettre|untitled|sans titre|\d+)\b", re.I)
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS doc_sketch (doc_id INTEGER NOT NULL, h INTEGER NOT NULL, PRIMARY KEY (doc_id, h));
-CREATE INDEX IF NOT EXISTS doc_sketch_h ON doc_sketch(h);
-"""
-
-
-def ensure_schema(conn: sqlite3.Connection) -> None:
-    conn.executescript(SCHEMA)
-    cols = {r[1] for r in conn.execute("PRAGMA table_info(documents)")}
-    if "duplicate_of" not in cols:
-        conn.execute("ALTER TABLE documents ADD COLUMN duplicate_of INTEGER")
-        conn.execute("CREATE INDEX IF NOT EXISTS documents_dup ON documents(duplicate_of)")
-    conn.commit()
-
 
 def sketch(text: str) -> list[int]:
     words = re.findall(r"[^\W_]+", text.lower())
@@ -58,7 +44,6 @@ def _rank(d: sqlite3.Row) -> tuple:
 def check(conn: sqlite3.Connection, doc_id: int) -> int | None:
     """Calcule l'empreinte du document et le rattache à son original s'il en est un doublon.
     Renvoie l'identifiant du document de référence quand un doublon est trouvé."""
-    ensure_schema(conn)
     doc = conn.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()
     if not doc or doc["status"] != "indexed":
         return None
@@ -99,7 +84,6 @@ def check(conn: sqlite3.Connection, doc_id: int) -> int | None:
 
 def backfill(conn: sqlite3.Connection, limit: int | None = None, progress=None) -> dict[str, int]:
     """Empreintes des documents qui n'en ont pas encore, puis recherche des doublons."""
-    ensure_schema(conn)
     ids = [r["id"] for r in conn.execute(
         """SELECT d.id FROM documents d WHERE d.status='indexed'
              AND NOT EXISTS (SELECT 1 FROM doc_sketch s WHERE s.doc_id=d.id) ORDER BY d.id""")]
@@ -115,7 +99,6 @@ def backfill(conn: sqlite3.Connection, limit: int | None = None, progress=None) 
 
 
 def listing(conn: sqlite3.Connection, limit: int = 100) -> list[dict]:
-    ensure_schema(conn)
     rows = conn.execute(
         """SELECT d.id, d.title, d.level, d.url, d.duplicate_of, o.title AS o_title, o.level AS o_level, o.url AS o_url
            FROM documents d JOIN documents o ON o.id=d.duplicate_of ORDER BY d.id DESC LIMIT ?""", (limit,)).fetchall()

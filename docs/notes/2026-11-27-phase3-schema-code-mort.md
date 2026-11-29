@@ -90,7 +90,15 @@ de migration descendante.
 
 ## Revue
 
-(à venir)
+Lot (a), tour 1 (`reviewer`, 29/11) : **non bloquant**, critères 1–4 et 6 remplis ; la référence de schéma a été
+recalculée par le relecteur sur HEAD : identique. Neutralité sur une base « d'avant » vérifiée (seule
+`schema_version` change, plus ce que faisait déjà chaque démarrage). Corrigé : `cop migrate` dans le README.
+Acceptés : le mode WAL n'est plus réaffirmé à chaque connexion (persistant dans le fichier) ; absence de routage du
+conteneur jetable à confirmer au premier déploiement.
+
+Étape 0 (mesures en production, lecture seule, 27/11 et 29/11) : schéma de production = base neuve, à l'ordre des
+colonnes de `users` près (sans effet) ; drapeaux `auth_backfill_v1`, `migration_ace`, `positions_par_section_v1`
+posés ; `schema_version` absente.
 
 ## Suites
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import sys
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,8 +14,6 @@ from typing import Any, Iterable
 from . import config
 
 SCHEMA = """
-PRAGMA journal_mode=WAL;
-
 CREATE TABLE IF NOT EXISTS documents (
   id            INTEGER PRIMARY KEY,
   sha256        TEXT NOT NULL UNIQUE,
@@ -181,6 +180,159 @@ CREATE TABLE IF NOT EXISTS emissions (
   source     TEXT,
   PRIMARY KEY (iso3, year, indicator, source)
 );
+
+-- Doublons de contenu (doublons.py) : empreintes des documents.
+CREATE TABLE IF NOT EXISTS doc_sketch (doc_id INTEGER NOT NULL, h INTEGER NOT NULL, PRIMARY KEY (doc_id, h));
+CREATE INDEX IF NOT EXISTS doc_sketch_h ON doc_sketch(h);
+
+-- Veille en direct (live.py) : textes en cours, positions, réseaux sociaux, suivi des dossiers, coûts IA.
+CREATE TABLE IF NOT EXISTS live_texts (
+  id INTEGER PRIMARY KEY,
+  key TEXT UNIQUE,
+  body TEXT, agenda_item TEXT, symbol TEXT, title TEXT, cb_type TEXT,
+  published TEXT, pdf_url TEXT, cb_topic TEXT, dossier TEXT,
+  pages INTEGER, brackets INTEGER, options INTEGER, note TEXT,
+  first_seen TEXT, updated_at TEXT,
+  doc_id INTEGER, status TEXT DEFAULT 'a_recuperer',
+  attempts INTEGER DEFAULT 0, last_attempt TEXT, last_error TEXT,
+  notified INTEGER DEFAULT 0, diff_notified INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS live_texts_dossier ON live_texts(dossier, published);
+CREATE TABLE IF NOT EXISTS dossier_status (cb_topic TEXT PRIMARY KEY, dossier TEXT, status TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS positions (
+  id INTEGER PRIMARY KEY,
+  key TEXT UNIQUE,
+  dossier TEXT, actor TEXT, issue TEXT, stance TEXT, summary TEXT, quote TEXT,
+  source_kind TEXT, source_label TEXT, source_url TEXT, doc_id INTEGER,
+  said_on TEXT, created_at TEXT, access TEXT DEFAULT 'public'
+);
+CREATE INDEX IF NOT EXISTS positions_dossier ON positions(dossier, actor);
+CREATE TABLE IF NOT EXISTS extraction_log (doc_id INTEGER PRIMARY KEY, at TEXT, model TEXT, n INTEGER, error TEXT);
+CREATE TABLE IF NOT EXISTS social_posts (
+  uri TEXT PRIMARY KEY, handle TEXT, author TEXT, level TEXT, text TEXT, url TEXT,
+  created_at TEXT, fetched_at TEXT, links TEXT, extracted INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS social_posts_created ON social_posts(created_at);
+CREATE TABLE IF NOT EXISTS field_notes (
+  id INTEGER PRIMARY KEY, dossier TEXT, user_id INTEGER, text TEXT, created_at TEXT, doc_id INTEGER, via TEXT
+);
+CREATE TABLE IF NOT EXISTS briefs (
+  id INTEGER PRIMARY KEY, dossier TEXT, created_at TEXT, period_start TEXT, body TEXT, sources TEXT, model TEXT
+);
+CREATE TABLE IF NOT EXISTS dossier_follows (user_id INTEGER, dossier TEXT, created_at TEXT, PRIMARY KEY(user_id, dossier));
+CREATE TABLE IF NOT EXISTS llm_usage (
+  id INTEGER PRIMARY KEY, at TEXT, model TEXT, purpose TEXT, input_tokens INTEGER, output_tokens INTEGER, cost REAL
+);
+
+-- Statistiques d'usage (usage.py).
+CREATE TABLE IF NOT EXISTS usage_events (
+  id       INTEGER PRIMARY KEY,
+  at       TEXT NOT NULL,   -- UTC, à la seconde
+  channel  TEXT NOT NULL,   -- mcp | telegram | web
+  kind     TEXT NOT NULL,   -- tool | prompt | connect | command | page
+  name     TEXT,            -- outil, prompt, commande ou page
+  uid      TEXT,            -- pseudonyme du compte (NULL : visiteur anonyme)
+  client   TEXT,            -- client LLM (clientInfo à la connexion, sinon User-Agent)
+  lang     TEXT,
+  dossiers TEXT,            -- slugs détectés, séparés par des virgules
+  params   TEXT,            -- JSON : paramètres non textuels (filtres, cotes, partie…)
+  text     TEXT,            -- JSON : paramètres en texte libre ; effacé après COP_USAGE_TEXT_DAYS jours
+  n        INTEGER,         -- nombre de résultats principaux
+  outcome  TEXT,            -- ok | vide | partiel | refus | erreur
+  ms       INTEGER,
+  detail   TEXT             -- message d'erreur court
+);
+CREATE INDEX IF NOT EXISTS usage_at ON usage_events(at);
+CREATE INDEX IF NOT EXISTS usage_uid ON usage_events(uid, at);
+
+-- Soumissions officielles (soumissions.py).
+CREATE TABLE IF NOT EXISTS sub_calls (
+  id INTEGER PRIMARY KEY, title TEXT, issue TEXT, session TEXT, mandate TEXT, deadline TEXT, themes TEXT,
+  bodies TEXT, audience TEXT, call_type TEXT, open INTEGER, upcoming INTEGER, modified TEXT
+);
+CREATE TABLE IF NOT EXISTS sub_items (
+  id INTEGER PRIMARY KEY, call_id INTEGER, title TEXT, file_name TEXT, path TEXT, lang TEXT, submitted TEXT,
+  entity TEXT, entity_type TEXT, kind TEXT, co_submitters TEXT, modified TEXT,
+  doc_id INTEGER, status TEXT DEFAULT 'pending', tries INTEGER DEFAULT 0, error TEXT
+);
+CREATE INDEX IF NOT EXISTS sub_items_call ON sub_items(call_id);
+CREATE INDEX IF NOT EXISTS sub_items_entity ON sub_items(entity);
+CREATE INDEX IF NOT EXISTS sub_items_doc ON sub_items(doc_id);
+CREATE TABLE IF NOT EXISTS sub_actors (sub_id INTEGER, actor TEXT, role TEXT, PRIMARY KEY(sub_id, actor));
+CREATE INDEX IF NOT EXISTS sub_actors_actor ON sub_actors(actor);
+CREATE TABLE IF NOT EXISTS sub_call_dossiers (
+  call_id INTEGER, dossier TEXT, methode TEXT, score REAL, at TEXT, PRIMARY KEY(call_id, dossier)
+);
+CREATE INDEX IF NOT EXISTS sub_call_dossiers_dossier ON sub_call_dossiers(dossier);
+CREATE TABLE IF NOT EXISTS sub_analysis (
+  doc_id INTEGER PRIMARY KEY, sub_id INTEGER, summary TEXT, summary_en TEXT, matters TEXT, rejected INTEGER,
+  model TEXT, prompt TEXT, at TEXT, error TEXT
+);
+CREATE TABLE IF NOT EXISTS sub_comparisons (
+  key TEXT PRIMARY KEY, a_doc INTEGER, b_doc INTEGER, points TEXT, verdict TEXT, counts TEXT, model TEXT, at TEXT
+);
+
+-- Programme (agenda.py).
+CREATE TABLE IF NOT EXISTS agenda_events (
+  key TEXT PRIMARY KEY, kind TEXT, source TEXT, days TEXT, start TEXT, end TEXT, room TEXT,
+  title TEXT, organisers TEXT, summary TEXT, speakers TEXT, topics TEXT, type TEXT, access TEXT,
+  link TEXT, note TEXT, fetched_at TEXT
+);
+CREATE INDEX IF NOT EXISTS agenda_events_kind ON agenda_events(kind, source);
+CREATE TABLE IF NOT EXISTS agenda_overview (day INTEGER PRIMARY KEY, text TEXT, fetched_at TEXT);
+
+-- Programmes des pavillons (pavillons.py).
+CREATE TABLE IF NOT EXISTS pav_events (
+  key TEXT PRIMARY KEY, source TEXT, zone TEXT, date TEXT, start TEXT, end TEXT, area TEXT, pavilion TEXT,
+  organizer TEXT, title TEXT, description TEXT, speakers TEXT, session_type TEXT, themes TEXT, subtopics TEXT,
+  keywords TEXT, organiser_types TEXT, participation TEXT, audience TEXT, cancelled INTEGER DEFAULT 0, link TEXT,
+  fetched_at TEXT, vec_hash TEXT, vec BLOB
+);
+CREATE INDEX IF NOT EXISTS pav_events_pavilion ON pav_events(pavilion);
+CREATE VIRTUAL TABLE IF NOT EXISTS pav_fts USING fts5(
+  key UNINDEXED, title, description, pavilion, organizer, tags, speakers, tokenize='unicode61 remove_diacritics 2'
+);
+
+-- Groupes de négociation (groupes.py).
+CREATE TABLE IF NOT EXISTS grp_groups (
+  id TEXT PRIMARY KEY, nom TEXT, type TEXT, source TEXT, attendu INTEGER, n INTEGER, statut TEXT,
+  recupere_le TEXT, erreur TEXT, non_resolus TEXT
+);
+CREATE TABLE IF NOT EXISTS grp_members (
+  groupe TEXT, iso3 TEXT, nom TEXT, nom_source TEXT, depuis TEXT, source TEXT, recupere_le TEXT,
+  PRIMARY KEY (groupe, nom_source)
+);
+CREATE INDEX IF NOT EXISTS grp_members_iso3 ON grp_members(iso3);
+
+-- Démo /ask (demo.py) : réponses, et conversations des comptes (fil de questions gardé dans l'historique).
+CREATE TABLE IF NOT EXISTS demo_answers (
+  id         TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  session    TEXT,
+  ip_hash    TEXT,
+  user_id    INTEGER,
+  lang       TEXT,
+  question   TEXT NOT NULL,
+  payload    TEXT,            -- JSON : html, sources, événements, vérification, trace
+  cost       REAL DEFAULT 0,
+  error      TEXT
+);
+CREATE INDEX IF NOT EXISTS demo_answers_session ON demo_answers(session);
+CREATE INDEX IF NOT EXISTS demo_answers_ip ON demo_answers(ip_hash, created_at);
+CREATE TABLE IF NOT EXISTS conversations (
+  id         TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL,
+  title      TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS conversations_user ON conversations(user_id, updated_at);
+
+-- Erreurs du site et du worker (monitor.py).
+CREATE TABLE IF NOT EXISTS error_events (
+  key TEXT PRIMARY KEY, place TEXT, kind TEXT, message TEXT, first_at TEXT, last_at TEXT,
+  count INTEGER DEFAULT 0, unsent INTEGER DEFAULT 0, sent_at TEXT
+);
 """
 
 _local = threading.local()
@@ -192,6 +344,7 @@ def now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+# Colonnes ajoutées après la création de leur table : ajoutées si absentes (bases d'avant), dans cet ordre.
 _COLUMNS = {
     "source_state": {
         "failing_since": "TEXT",   # premier passage d'une série d'échecs ; NULL dès un succès (chien de garde)
@@ -199,7 +352,7 @@ _COLUMNS = {
     "users": {
         "password_hash": "TEXT",   # scrypt ; NULL = pas de mot de passe défini
         "token_enc": "TEXT",       # jeton MCP chiffré (clé dérivée de COP_SECRET) pour pouvoir le réafficher
-        "mail_code": "TEXT",       # obsolète (dépôt par courrier retiré, #8) : vidée par _migrate, plus lue
+        "mail_code": "TEXT",       # obsolète (dépôt par courrier retiré, #8) : vidée par l'étape 2, plus lue
         "organisation": "TEXT",    # déclarée à l'inscription par invitation
         "source": "TEXT",          # comptes invités : 'invitation' (lien/QR) ou 'inscription' (libre) ; NULL = créé par un admin
         "lang": "TEXT",            # 'en' | 'fr' choisi par l'utilisateur ; NULL = anglais
@@ -213,36 +366,160 @@ _COLUMNS = {
     "login_codes": {
         "fail_log": "TEXT",        # JSON : horodatages des codes faux (plafond par compte et par 24 h)
     },
+    "documents": {
+        "duplicate_of": "INTEGER",  # doublon de contenu : document de référence (doublons.py)
+    },
+    "sub_items": {
+        "iso3": "TEXT",            # pays de l'auteur (groupes.to_iso3)
+    },
+    "demo_answers": {
+        "conv_id": "TEXT",         # conversation d'un compte (page /ask)
+    },
 }
+# Index sur des colonnes ajoutées : créés après elles.
+_INDEXES = """
+CREATE INDEX IF NOT EXISTS documents_dup ON documents(duplicate_of);
+CREATE INDEX IF NOT EXISTS sub_items_iso3 ON sub_items(iso3);
+CREATE INDEX IF NOT EXISTS demo_answers_conv ON demo_answers(conv_id, created_at);
+"""
 
 
-def _migrate(conn: sqlite3.Connection) -> None:
-    from . import doublons
+def _instructions(sql: str) -> list[str]:
+    """Instructions d'un script SQL, une à une : `executescript` validerait la transaction en cours et passerait
+    chaque instruction hors transaction (PITFALLS)."""
+    out, buf = [], ""
+    for line in sql.splitlines(keepends=True):
+        buf += line
+        if sqlite3.complete_statement(buf):
+            out.append(buf.strip())
+            buf = ""
+    if any(l.strip() and not l.strip().startswith("--") for l in buf.splitlines()):
+        raise ValueError(f"instruction SQL incomplète : {buf.strip()[:80]}")
+    return out
 
-    doublons.ensure_schema(conn)  # documents.duplicate_of, doc_sketch
+
+def _socle(conn: sqlite3.Connection) -> None:
+    """Étape 1 : tables, index et colonnes ajoutées (tous rejouables : IF NOT EXISTS, colonne ajoutée si absente)."""
+    for sql in _instructions(SCHEMA):
+        conn.execute(sql)
     for table, cols in _COLUMNS.items():
         have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
         for name, decl in cols.items():
             if name not in have:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
-    conn.commit()
-    # Réseaux en clair dans login_codes (avant #3) : remplacés par leur empreinte.
-    from . import auth
+    have = {r[1] for r in conn.execute("PRAGMA table_info(live_texts)")}
+    if "diff_notified" not in have:   # base d'avant la colonne : ne pas ré-alerter l'historique déjà traité
+        conn.execute("ALTER TABLE live_texts ADD COLUMN diff_notified INTEGER DEFAULT 0")
+        conn.execute("UPDATE live_texts SET diff_notified=1")
+    for sql in _instructions(_INDEXES):
+        conn.execute(sql)
 
-    auth.hash_stored_networks(conn)
+
+def _flag(conn: sqlite3.Connection, key: str) -> str | None:
+    row = conn.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+    return row[0] if row else None
+
+
+def _donnees(conn: sqlite3.Connection) -> None:
+    """Étape 2 : migrations de données d'avant le numéro de version, chacune gardée par son drapeau (déjà posés
+    en production le 27/11/2026 : l'étape n'y change rien, hors le ménage des journaux de login_codes)."""
     # Dépôt par courrier retiré (#8) : les codes secrets d'adresse depot-<code>@ ne servent plus (minimisation).
-    if conn.execute("SELECT 1 FROM users WHERE mail_code IS NOT NULL LIMIT 1").fetchone():
-        conn.execute("UPDATE users SET mail_code=NULL WHERE mail_code IS NOT NULL")
-        conn.commit()
-    # Une fois (rejouable tant que le drapeau n'est pas posé) : les comptes d'avant la vérification d'adresse sont
-    # considérés comme prouvés, et leur Telegram déjà relié reste digne de recevoir les codes (rien ne change pour eux).
-    flag = conn.execute("SELECT value FROM meta WHERE key='auth_backfill_v1'").fetchone()
-    if not flag:
-        with conn:
-            conn.execute("UPDATE users SET email_verified_at=COALESCE(created_at, 'avant') "
-                         "WHERE email IS NOT NULL AND email_verified_at IS NULL")
-            conn.execute("UPDATE users SET telegram_trusted=1 WHERE telegram_chat_id IS NOT NULL")
-            conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('auth_backfill_v1', ?)", (now(),))
+    conn.execute("UPDATE users SET mail_code=NULL WHERE mail_code IS NOT NULL")
+    # Les comptes d'avant la vérification d'adresse sont considérés comme prouvés, et leur Telegram déjà relié reste
+    # digne de recevoir les codes (rien ne change pour eux).
+    if not _flag(conn, "auth_backfill_v1"):
+        conn.execute("UPDATE users SET email_verified_at=COALESCE(created_at, 'avant') "
+                     "WHERE email IS NOT NULL AND email_verified_at IS NULL")
+        conn.execute("UPDATE users SET telegram_trusted=1 WHERE telegram_chat_id IS NOT NULL")
+        conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('auth_backfill_v1', ?)", (now(),))
+    # L'ACE avait été rangée dans « technologie-capacites ». Textes et états suivent le thème Carbon Brief, positions
+    # selon leur enjeu ou leur citation, et qui suivait l'ancien dossier suit aussi le nouveau.
+    if _flag(conn, "migration_ace") != "1":
+        import re
+
+        from .live import ACE_PATTERN
+
+        for table in ("live_texts", "dossier_status"):
+            conn.execute(f"UPDATE {table} SET dossier='ace' WHERE lower(COALESCE(cb_topic,'')) "
+                         "IN ('action for climate empowerment','ace')")
+        rx = re.compile(ACE_PATTERN, re.I)
+        rows = conn.execute("SELECT id, issue, summary, quote FROM positions WHERE dossier='technologie-capacites'")
+        for pid, *texts in rows.fetchall():
+            if rx.search(" ".join(str(t or "") for t in texts)):
+                conn.execute("UPDATE positions SET dossier='ace' WHERE id=?", (pid,))
+        conn.execute("""INSERT OR IGNORE INTO dossier_follows(user_id,dossier,created_at)
+                        SELECT user_id, 'ace', created_at FROM dossier_follows WHERE dossier='technologie-capacites'""")
+        conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('migration_ace', '1')")
+    # Les déclarations et comptes rendus de négociation déjà lus en un seul appel (positions manquantes, ex. la
+    # section ACE de la déclaration du G77) sont relus section par section ; les positions relevées restent.
+    if _flag(conn, "positions_par_section_v1") != "1":
+        from .positions import POSITION_ORGS, SINCE
+
+        prefixes = ("enb-", "twn-", "g77-", "aosis-", "tr-cop31-", "eu-dgclima", "eu-statements")
+        likes = " OR ".join("COALESCE(d.source_id,'') LIKE ?" for _ in prefixes)
+        likes += " OR " + " OR ".join("COALESCE(d.org,'') LIKE ?" for _ in POSITION_ORGS)
+        conn.execute(f"""DELETE FROM extraction_log WHERE doc_id IN (SELECT d.id FROM documents d WHERE ({likes})
+                           AND COALESCE(d.published, d.fetched_at) >= ?)""",
+                     (*[f"{p}%" for p in prefixes], *POSITION_ORGS, SINCE))
+        conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('positions_par_section_v1', '1')")
+    # Réseaux en clair dans login_codes (avant #3) remplacés par leur empreinte ; entrées de plus de 24 h retirées.
+    from .auth import hash_stored_networks
+
+    hash_stored_networks(conn)
+
+
+# Étapes de migration, dans l'ordre : l'étape n amène la base en version n (clé meta `schema_version`).
+# Règles (PITFALLS) : additives (jamais de DROP ni de RENAME d'un objet que la version précédente lit), légères
+# (une transaction courte : le site et le worker attendent le verrou), rejouables (IF NOT EXISTS, drapeaux).
+# Une étape n'appelle jamais commit ni executescript : `migrate` valide la transaction.
+STEPS = (_socle, _donnees)
+
+
+def version(conn: sqlite3.Connection) -> int:
+    """Version du schéma de la base ; 0 : base vide ou d'avant le numéro de version."""
+    try:
+        row = conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
+    except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc):
+            return 0
+        raise
+    return int(row[0]) if row else 0
+
+
+def _journal(msg: str) -> None:
+    print(f"[schéma] {msg}", file=sys.stderr, flush=True)
+
+
+def migrate(conn: sqlite3.Connection) -> tuple[int, int]:
+    """Amène la base à la version du code, une transaction `BEGIN IMMEDIATE` par étape (version relue sous le
+    verrou : deux processus peuvent migrer ensemble). Une étape en échec est annulée en entier et l'exception
+    remonte ; les étapes déjà validées restent. Base plus récente que le code : une ligne de journal, aucune
+    écriture. Renvoie (version avant, version après)."""
+    if conn.in_transaction:
+        raise RuntimeError("migrate : une transaction est déjà ouverte sur cette connexion")
+    cible, avant = len(STEPS), version(conn)
+    if avant > cible:
+        _journal(f"base en version {avant}, plus récente que le code ({cible}) : rien n'est écrit")
+        return avant, avant
+    if avant == cible:
+        return avant, avant
+    if str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower() != "wal":
+        conn.execute("PRAGMA journal_mode=WAL")   # hors transaction (refusé dedans) ; réglage gardé par le fichier
+    for n, etape in enumerate(STEPS, 1):
+        if n <= avant:
+            continue
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if version(conn) < n:
+                etape(conn)
+                conn.execute("INSERT INTO meta(key, value) VALUES('schema_version', ?) "
+                             "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(n),))
+            conn.commit()
+        except BaseException:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+    return avant, version(conn)
 
 
 WAL_LIMIT = 64 * 2**20
@@ -278,7 +555,7 @@ class _Connexion(sqlite3.Connection):
             self._annuler_si_verrou(exc)
             raise
 
-    def executescript(self, *args, **kwargs):
+    def executescript(self, *args, **kwargs):   # garde pour tout appelant ; jamais utilisé par la migration
         try:
             return super().executescript(*args, **kwargs)
         except sqlite3.OperationalError as exc:
@@ -293,7 +570,11 @@ class _Connexion(sqlite3.Connection):
             raise
 
 
-def connect(path: Path | None = None) -> sqlite3.Connection:
+def connect(path: Path | None = None, *, migrer: bool = True) -> sqlite3.Connection:
+    """Connexion à la base. Première connexion du processus à ce fichier : lecture de la version du schéma ; en
+    production `cop migrate` l'a déjà mise à jour (scripts/ship.sh). Sinon (poste de développement, tests, conteneur
+    démarré hors ship.sh) : migration en repli, signalée dans le journal. `migrer=False` : aucune des deux
+    (`cop migrate` lui-même)."""
     path = path or config.DB_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=30, check_same_thread=False, factory=_Connexion)
@@ -301,11 +582,14 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA busy_timeout=30000")
     conn.execute(f"PRAGMA journal_size_limit={WAL_LIMIT}")   # WAL ramené à 64 Mo au checkpoint (sinon gardé à sa taille max)
-    with _schema_lock:
-        if str(path) not in _initialized:
-            conn.executescript(SCHEMA)
-            _migrate(conn)
-            _initialized.add(str(path))
+    if migrer:
+        with _schema_lock:
+            if str(path) not in _initialized:
+                avant = version(conn)
+                if avant < len(STEPS):
+                    _journal(f"migration au démarrage : version {avant} → {len(STEPS)} ({path.name})")
+                migrate(conn)   # à jour : rien ; plus récente : une ligne de journal, aucune écriture
+                _initialized.add(str(path))
     return conn
 
 
@@ -323,7 +607,8 @@ def get() -> sqlite3.Connection:
 # les `meta_set` et `INSERT|UPDATE|DELETE … meta` du paquet. Limite : le module, pas le fil ni le processus.
 META_OWNERS: dict[str, str] = {
     "alerts_last_doc_id": "alerts",          # fil `alertes` du worker
-    "auth_backfill_v1": "db",                # migration
+    "schema_version": "db",                  # migrate
+    "auth_backfill_v1": "db",                # migration (étape 2)
     "login_link_used:": "auth",
     "invite_code": "auth", "invite_open": "auth", "invite_max": "auth",   # réglages admin
     "signup_open": "auth", "signup_max": "auth",
@@ -336,8 +621,8 @@ META_OWNERS: dict[str, str] = {
     "docs_unfccc_last": "docs_unfccc",
     "soumissions_index": "soumissions",
     "groupes_sync": "groupes",
-    "positions_par_section_v1": "positions",
-    "migration_ace": "live",
+    "positions_par_section_v1": "db",       # migration (étape 2)
+    "migration_ace": "db",                  # migration (étape 2)
     "telegram_offset": "telegram",
     "embed_lock": "embed",
     # Chien de garde : un état par processus (`watchdog_state:app` / `:worker`, `watchdog_check:…`) ;

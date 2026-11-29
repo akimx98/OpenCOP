@@ -102,6 +102,17 @@ incident ou chaque constat bloquant de revue ; on n'en retire que si le code ren
   toute connexion passe par `db.connect`, jamais `sqlite3.connect` directement.
 - **La table `meta` sert de coordination** (curseurs, créneaux, état) : lecture-modification-écriture non
   atomique entre processus. → Une clé = un seul écrivain, ou un écrasement sans conséquence.
+- **`executescript` valide tout seul** : il commence par valider la transaction en cours puis exécute chaque
+  instruction hors transaction ; une migration « dans une transaction » qui l'appelle n'est ni atomique ni annulable.
+  → `db.migrate` exécute les instructions une à une (`db._instructions`) dans `BEGIN IMMEDIATE` ; aucun appel hors de
+  la garde `db._Connexion` (`tests/test_schema.py`).
+- **Schéma créé par chaque module, à chaque démarrage, sans version** (10 modules, ≈ 94 `ensure_schema`, jusqu'au
+  27/11/2026) : impossible de savoir quel schéma a une base, ni qui le change. → **DDL seulement dans `db.py`**
+  (testé) ; migrations par étapes numérotées (`db.STEPS`, clé `schema_version`), lancées par `cop migrate` dans
+  `ship.sh` avant la mise en service. Une étape est **additive** (jamais de DROP ni de RENAME d'un objet que la
+  version précédente lit : `--app` laisse l'ancien worker tourner, `--rollback` remet l'ancien code), **légère**
+  (une transaction courte, le site et le worker attendent le verrou) et **rejouable** (`IF NOT EXISTS`, colonne
+  ajoutée si absente, drapeau). Changer le schéma : nouvelle étape + référence régénérée (`tests/test_schema.py`).
 - **Horodatages** : texte UTC `YYYY-MM-DDTHH:MM:SSZ` (`db.now()`), comparés comme chaînes ; créneaux et affichage
   à l'heure de la COP (`config.TIMEZONE`).
 

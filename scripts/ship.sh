@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Mise en production depuis le Mac, en une commande, avec garde-fous.
 #
-#   scripts/ship.sh              tests → envoi du code → reconstruction de tous les conteneurs → contrôles
+#   scripts/ship.sh              tests → envoi du code → construction → cop migrate → mise en service → contrôles
 #   scripts/ship.sh --app        idem, mais ne reconstruit que le site (app) : n'interrompt pas le worker
 #   scripts/ship.sh --rollback   remet les images d'avant le dernier déploiement (sans reconstruire)
 #
@@ -49,6 +49,7 @@ fail() {
 }
 
 if [ "${1:-}" = "--rollback" ]; then
+  # Jamais de migration descendante : l'ancien code lit la base migrée (étapes additives, schema_version ignoré).
   step "Retour aux images précédentes"
   remote "for s in $SERVICES; do sudo docker image inspect cop31-\$s:previous >/dev/null 2>&1 && sudo docker tag cop31-\$s:previous cop31-\$s:latest; done; $COMPOSE up -d --no-build"
   check_prod || fail "même la version précédente ne passe pas les contrôles"
@@ -90,8 +91,19 @@ step "Conventions sur le VPS (noms et alias des voisins) ; état des voisins ava
 remote "DOCKER='sudo docker' python3 scripts/check_conventions.py deploy/docker-compose.yml --vps && DOCKER='sudo docker' python3 scripts/check_conventions.py snapshot /tmp/cop31-voisins-avant.json" \
   || fail "conventions non respectées sur le VPS (rien n'a été reconstruit)"
 
-step "Reconstruction : $TARGET"
-remote "$COMPOSE up -d --build $TARGET" || fail "la construction a échoué (les anciens conteneurs tournent encore)"
+step "Construction : $TARGET"
+remote "$COMPOSE build $TARGET" || fail "la construction a échoué (les anciens conteneurs tournent encore)"
+
+# Schéma migré une fois, par le nouveau code, dans un conteneur jetable (`run` : ni port publié ni alias réseau
+# cop31-app sans --use-aliases, donc l'edge ne lui envoie rien ; --no-deps : rien d'autre ne démarre), AVANT de
+# remplacer les conteneurs : en échec, la base reste à sa version (étape annulée) et les anciens conteneurs tournent.
+# Étapes additives : l'ancien worker (--app) et un retour arrière lisent une base migrée sans risque.
+step "Migration du schéma (cop migrate)"
+remote "$COMPOSE run --rm --no-deps -T app cop migrate" \
+  || fail "la migration du schéma a échoué (conteneurs en service intacts ; étape en échec annulée, version inchangée)"
+
+step "Mise en service : $TARGET"
+remote "$COMPOSE up -d --no-build $TARGET" || fail "la mise en service a échoué"
 
 check_prod || fail "les contrôles après déploiement ne passent pas"
 step "Voisins du VPS (CONVENTIONS §9)"

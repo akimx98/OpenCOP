@@ -78,6 +78,18 @@ sa date et « non adopté » ; un niveau 5 ne dément pas un niveau 1–3 ; rien
 | Programme et pavillons | `agenda.py`, `pavillons.py`, `pavillons_ext.py` | `agenda_events`, `agenda_overview`, `pav_events` + `pav_fts` |
 | Courrier entrant | `mailin.py` | `mail_inbox` |
 
+**Schéma.** Tout le schéma est dans `db.py` (`SCHEMA`, colonnes ajoutées `_COLUMNS`) : aucune instruction DDL
+ailleurs (testé). Il est versionné : clé `meta` `schema_version`, étapes `db.STEPS` (1 « socle » : tables, index,
+colonnes ajoutées ; 2 « données » : drapeaux `auth_backfill_v1`, `migration_ace`, `positions_par_section_v1`, codes
+`mail_code` vidés, réseaux de `login_codes` hachés), une transaction `BEGIN IMMEDIATE` par étape, version relue sous le
+verrou. En production, `scripts/ship.sh` construit les images, lance `cop migrate` dans un conteneur jetable
+(`run --rm --no-deps`), puis met en service (`up -d --no-build`) ; une migration en échec arrête le déploiement
+sans toucher aux conteneurs en service. `db.connect` ne fait que lire la version à la première connexion du
+processus ; base en retard (poste de développement, tests, conteneur démarré hors `ship.sh`) : migration en repli,
+signalée dans le journal (« migration au démarrage ») ; base plus récente que le code (retour arrière) : une ligne de
+journal, aucune écriture. `cop migrate --check` : « à jour (n) », code 1 sinon. Étapes additives, légères,
+rejouables ; jamais de migration descendante (PITFALLS). Relevé de référence : `tests/schema_reference.json`.
+
 Catalogues versionnés : `catalog/sources/*.yaml` (sources de la veille), `catalog/dossiers.yaml` (18 dossiers de
 négociation et leurs alias), `catalog/groupes.yaml`, `catalog/glossaire.yaml`, `catalog/bluesky.yaml`.
 

@@ -21,9 +21,6 @@ def env(tmp_path, monkeypatch):
     db._local.__dict__.clear()
     for mod in ("embed", "auth", "search", "ingest", "alerts", "diff", "telegram", "mailin"):
         importlib.reload(importlib.import_module(f"cop_corpus.{mod}"))
-    from cop_corpus import live
-
-    live._ready.clear()
     return db.get()
 
 
@@ -77,7 +74,6 @@ def test_lineage_follows_item_and_title_across_bodies(env):
     from cop_corpus import diff, live, mcp_server
 
     conn = env
-    live.ensure_schema(conn)
     d1, d2 = _ingest(conn, V1, "ctc1", "x"), _ingest(conn, V2, "ctc2", "y")
     rows = [("DT.SBI65.i13b.2", "SBI 65", "2026-11-14T12:00", d1, "https://docs.test/ctc1.txt"),
             ("DT.COP31.i9b_CMA8.i12b.1", "CMA 8", "2026-11-17T22:30", d2, "https://docs.test/ctc2.txt")]
@@ -148,10 +144,9 @@ def test_partial_relevance_is_not_nothing(env):
 
 
 def test_positions_dedupe_and_actor_names(env):
-    from cop_corpus import live, positions
+    from cop_corpus import positions
 
     conn = env
-    live.ensure_schema(conn)
     src = "The Arab Group rejected the cover text over fossil fuels and the electrification goal entirely."
     item = {"actor": "Arab Group Statement", "dossier": "couverture", "issue": "fossiles", "stance": "s'oppose",
             "summary": "s", "quote": "rejected the cover text over fossil fuels", "said_on": ""}

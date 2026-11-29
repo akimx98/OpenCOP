@@ -40,10 +40,9 @@ def test_parse_landing():
 
 
 def test_sync_announces_new_texts_and_stops_on_404(env):
-    from cop_corpus import db, docs_unfccc, live
+    from cop_corpus import db, docs_unfccc
     from cop_corpus.fetch import FetchResult
 
-    live.ensure_schema(env)
     env.execute("INSERT INTO live_texts(key,symbol,title,pdf_url) VALUES('DT.X.1','DT.X.1','Known',"
                 "'https://docs.unfccc.int/documents/10000349/files/en/x.pdf')")
     env.commit()

@@ -86,10 +86,12 @@ def test_serie_ods_refusee_s_arrete(env):  # noqa: F811
 
 
 def test_codes_de_depot_par_courrier_vides(env):  # noqa: F811
-    """#8 : le dépôt par courrier est retiré ; ses codes secrets sont effacés au démarrage (minimisation)."""
+    """#8 : le dépôt par courrier est retiré ; ses codes secrets sont effacés par la migration (minimisation)."""
     from cop_corpus import db
 
     env.execute("INSERT INTO users(email, name, mail_code) VALUES('m@x.fr', 'M', 'abcdef123456')")
     env.commit()
-    db._migrate(env)
+    env.execute("UPDATE meta SET value='1' WHERE key='schema_version'")   # rejoue l'étape 2 (données)
+    env.commit()
+    db.migrate(env)
     assert env.execute("SELECT COUNT(*) FROM users WHERE mail_code IS NOT NULL").fetchone()[0] == 0

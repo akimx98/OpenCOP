@@ -244,7 +244,6 @@ def test_live_texts_notes_and_positions(env, monkeypatch):
     from cop_corpus import auth, ingest, live, llm, positions
 
     conn = env
-    live._ready.clear()
     rows = [["Body", "Agenda item", "Symbol", "Title", "Document type", "Date", "Time", "PDF link", "Topic", "Pages",
              "Brackets", "Options", "Type", "Note", "Tweet"],
             ["CMA 8", "4", "", "Draft text on GGA indicators version 2", "Informal notes", "11/12/2026", "09:30",
@@ -284,7 +283,6 @@ def test_bracket_delta_alert(env):
     from cop_corpus import auth, diff, ingest, live
 
     conn = env
-    live._ready.clear()
     meta = {"title": "Draft text on adaptation version 1", "doc_type": "projet_texte", "level": "2"}
     d1, *_ = ingest.ingest_bytes(conn, DRAFT_V1.encode(), url="https://x/a1.txt", meta=meta, filename="a1.txt")
     meta2 = dict(meta, title="Draft text on adaptation version 2")
@@ -482,7 +480,7 @@ def test_guest_signup_and_permissions(env, monkeypatch):
 
 
 def test_mcp_guest_tools_and_prompts(env, monkeypatch):
-    from cop_corpus import auth, db, live, mcp_server
+    from cop_corpus import auth, db, mcp_server
 
     conn = db.get()
     uid, _ = auth.create_user(conn, "g@x.org", "G", restricted=False)
@@ -663,7 +661,6 @@ def test_pavillons_parse_speakers_and_search(env):
     assert [s["name"] for s in e["speakers"] if s["role"] == "speaker"] == [
         "H.E. John Smith, Minister of Environment", "Ana Lima, Amazon Fund"]          # « Agenda » arrête la liste
     assert by_id["cop31tr:blue:2"]["description"] == "Long text"                       # référence RSC résolue
-    pavillons.ensure_schema(env)
     pavillons._store(env, evs, ["cop31.tr"], "2026-11-17T00:00:00Z")
     pavillons._reindex(env)
     from cop_corpus import db
@@ -738,10 +735,9 @@ def test_soumissions_harvest_analyse_compare(env, monkeypatch):
     comparaison par noms de Parties dans leur appel commun, verdict calculé par les règles."""
     import json
 
-    from cop_corpus import fetch, live, llm, soumissions as sm
+    from cop_corpus import fetch, llm, soumissions as sm
 
     conn = env
-    live._ready.clear()
     calls = [{"Id": 10, "Title": "Views on GGA indicators", "Issue": "GGA", "SessionName": "SB 64", "Mandate": "N/A",
               "Deadline": None, "Themes": ["Adaptation"], "Bodies": ["SBSTA"], "TargetAudience": ["All Parties"],
               "CallType": "CallForSubmission", "OpenCall": False, "IsUpcomingSession": False,
@@ -845,10 +841,9 @@ def test_soumissions_exact_names_search_alerts_reanalysis(env, monkeypatch):
     par défaut ; alertes : pas d'alerte sur le stock ancien ; I3 : ré-analyse sans doublon dans positions."""
     import json
 
-    from cop_corpus import alerts, auth, fetch, live, llm, search, soumissions as sm
+    from cop_corpus import alerts, auth, fetch, llm, search, soumissions as sm
 
     conn = env
-    live._ready.clear()
     calls = [{"Id": 1, "Title": "Views on adaptation finance", "Issue": "", "SessionName": "SB 65", "Mandate": "N/A",
               "Deadline": None, "Themes": [], "Bodies": [], "TargetAudience": [], "CallType": "CallForSubmission",
               "OpenCall": True, "IsUpcomingSession": True, "ModifiedDate": "2026-09-01T00:00:00Z"}]
@@ -915,11 +910,9 @@ def test_soumissions_exact_names_search_alerts_reanalysis(env, monkeypatch):
 
 def test_positions_tool_exact_actor(env):
     """N2 : positions(acteur=) n'élargit jamais à un autre acteur ; il propose des noms proches."""
-    from cop_corpus import live, mcp_server
+    from cop_corpus import mcp_server
 
     conn = env
-    live._ready.clear()
-    live.ensure_schema(conn)
     conn.execute("INSERT INTO positions(key,actor,issue,stance,summary,quote,source_kind,created_at,access) "
                  "VALUES('k1','Somalia','finance','soutient','s','q','extraction','2026-11-10','public')")
     conn.commit()
@@ -934,11 +927,9 @@ def test_soumissions_dossier_link(env, monkeypatch):
     filtre dossier= ; comparer avec dossier= ; matrice lue dans le cache."""
     import json
 
-    from cop_corpus import fetch, live, llm, mcp_server, soumissions as sm
+    from cop_corpus import fetch, llm, mcp_server, soumissions as sm
 
     conn = env
-    live._ready.clear()
-    sm.ensure_schema(conn)
     rule = {"title": "Views on indicators for the global goal on adaptation", "issue": "", "themes": "[]"}
     assert sm.rule_dossiers(rule) == {"adaptation": 1.0}
     # Règle spécifique d'un dossier : efface les correspondances larges (« adaptation » dans un appel pertes et préjudices).
@@ -1115,10 +1106,9 @@ def test_compare_group_through_members(env, monkeypatch):
     """Groupe sans soumission propre : comparaison avec les soumissions de ses MEMBRES, présentée comme telle."""
     import json
 
-    from cop_corpus import fetch, groupes, live, llm, mcp_server, soumissions as sm
+    from cop_corpus import fetch, groupes, llm, mcp_server, soumissions as sm
 
     conn = env
-    live._ready.clear()
     conn.execute("CREATE TABLE IF NOT EXISTS emissions(iso3 TEXT, country TEXT, year INT, indicator TEXT, value REAL, "
                  "unit TEXT, source TEXT)")
     conn.executemany("INSERT INTO emissions(iso3,country) VALUES(?,?)", [("TUV", "Tuvalu"), ("NPL", "Nepal"), ("MLI", "Mali")])
@@ -1168,7 +1158,7 @@ def test_groupes_review_fixes(env, monkeypatch):
     G2 : statut « par équivalence » ; G4 : nombre attendu variable ; G3 : repli sur les membres."""
     import json
 
-    from cop_corpus import fetch, groupes, live, llm, soumissions as sm
+    from cop_corpus import fetch, groupes, llm, soumissions as sm
 
     conn = env
     conn.execute("CREATE TABLE IF NOT EXISTS emissions(iso3 TEXT, country TEXT, year INT, indicator TEXT, value REAL, "
@@ -1214,7 +1204,6 @@ def test_groupes_review_fixes(env, monkeypatch):
     assert "équivalence" not in info["statut"] and "groupe régional" in info["equivalence"]
     assert info["membres_annonces"] == "4 puis 3"
     # G3 : le groupe a soumis en son nom, mais pas sur l'appel où l'UE a répondu → repli sur les membres.
-    live._ready.clear()
     calls = [{"Id": i, "Title": f"Views on GGA indicators {i}", "Issue": "", "SessionName": "SB 65", "Mandate": "N/A",
               "Deadline": None, "Themes": [], "Bodies": [], "TargetAudience": [], "CallType": "CallForSubmission",
               "OpenCall": True, "IsUpcomingSession": True, "ModifiedDate": "2026-09-01T00:00:00Z"} for i in (1, 2)]
@@ -1367,10 +1356,9 @@ def test_client_side_analysis_and_scoring(env, monkeypatch):
     consigne, vérifie les citations et calcule l'indication par règles fixes ; résultat en cache."""
     import json
 
-    from cop_corpus import fetch, live, llm, mcp_server, soumissions as sm
+    from cop_corpus import fetch, llm, mcp_server, soumissions as sm
 
     conn = env
-    live._ready.clear()
     monkeypatch.setattr(llm, "json_call", lambda *a, **k: (_ for _ in ()).throw(AssertionError("appel IA serveur")))
     calls = [{"Id": 1, "Title": "Views on GGA indicators", "Issue": "", "SessionName": "SB 65", "Mandate": "N/A",
               "Deadline": None, "Themes": [], "Bodies": [], "TargetAudience": [], "CallType": "CallForSubmission",
@@ -1417,11 +1405,9 @@ def test_client_side_analysis_and_scoring(env, monkeypatch):
 
 def test_briefs_off_by_default(env):
     """Briefs désactivés par défaut : pas de génération, aucun ancien brief montré, ni commande /brief."""
-    from cop_corpus import briefs, config, live, live_bot
+    from cop_corpus import briefs, config, live_bot
 
     conn = env
-    live._ready.clear()
-    live.ensure_schema(conn)
     assert config.BRIEFS is False
     conn.execute("INSERT INTO briefs(dossier, created_at, period_start, body, sources) VALUES('adaptation', "
                  "'2026-11-17T07:00:00Z', '2026-11-16T19:00:00Z', '{}', '[]')")
@@ -1433,11 +1419,9 @@ def test_briefs_off_by_default(env):
 def test_position_extraction_sources_filtered(env):
     """Extraction des positions : comptes rendus de négociation et déclarations officielles seulement ; les positions
     déjà tirées d'une source exclue (presse généraliste) sont retirées."""
-    from cop_corpus import ingest, live, positions
+    from cop_corpus import ingest, positions
 
     conn = env
-    live._ready.clear()
-    live.ensure_schema(conn)
     ids = {}
     for sid in ("twn-climate-info", "guardian-cop31-rss", "g77-statements-2026-crawl"):
         ids[sid], _, _ = ingest.ingest_bytes(conn, f"{sid} report on negotiations and positions of Parties. ".encode() * 20,
@@ -1460,8 +1444,6 @@ def test_digest_and_whats_new_on_my_topics(env):
     from cop_corpus import auth, config, digest, live, topics
 
     conn = env
-    live._ready.clear()
-    live.ensure_schema(conn)
     uid, _ = auth.create_user(conn, "d@x.org", "D", restricted=False)
     user = auth.by_id(conn, uid)
     since = "2026-11-17T00:00:00Z"
@@ -1497,12 +1479,10 @@ def test_plan_calendar_and_contact(env, monkeypatch):
 
     from starlette.applications import Starlette
     from starlette.testclient import TestClient
-    from cop_corpus import agenda, alerts, auth, config, db, events, mailout, pavillons, web, web_live
+    from cop_corpus import alerts, auth, config, db, events, mailout, web, web_live
     importlib.reload(web)
     importlib.reload(web_live)
     conn = db.get()
-    pavillons.ensure_schema(conn)
-    agenda.ensure_schema(conn)
     conn.execute("INSERT INTO pav_events(key,source,zone,date,start,end,pavilion,title,description,speakers,themes,"
                  "keywords,cancelled) VALUES('p1','cop31.tr','blue','2026-11-18','10:00','11:00','Fiji Pavilion',"
                  "'Ocean finance for SIDS','Blue bonds.',?, '[]','[]',0)", (_json.dumps([{"name": "Ana Lima", "role": "speaker"}]),))
@@ -1569,8 +1549,6 @@ def test_review_fixes(env, monkeypatch):
     assert auth.invite_settings(conn)["used"] == 1                        # la place du compte supprimé est libérée
 
     # rapport interne : jamais dans le récapitulatif, même pour un compte autorisé
-    live._ready.clear()
-    live.ensure_schema(conn)
     uid, _ = auth.create_user(conn, "c@x.org", "C")                       # contributeur (accès restreint)
     live.follow(conn, uid, "attenuation", True)
     ingest.ingest_bytes(conn, ("SECRET delegation debrief on the mitigation work programme MWP. " * 20).encode(),

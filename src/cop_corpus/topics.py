@@ -37,7 +37,6 @@ def text_item(conn, t: dict, lang: str = "en", with_delta: bool = True) -> dict[
 
 
 def new_texts(conn, slug: str, since: str, limit: int = 8) -> list[dict]:
-    live.ensure_schema(conn)
     # first_seen seulement : la synchronisation de l'index réécrit updated_at toutes les 5 minutes, et `published`
     # est une heure locale sans fuseau.
     rows = conn.execute(

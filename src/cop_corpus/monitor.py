@@ -30,7 +30,6 @@ if not log.handlers:   # journaux Docker : stderr, quelle que soit la configurat
     log.setLevel(logging.ERROR)
     log.propagate = False
 RESEND_MINUTES = 30
-_ready: set[str] = set()
 
 
 def _now() -> datetime:
@@ -39,16 +38,6 @@ def _now() -> datetime:
 
 def _fmt(t: datetime) -> str:
     return t.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _ensure(conn) -> None:
-    key = str(config.DATA_DIR)
-    if key in _ready:
-        return
-    conn.execute("""CREATE TABLE IF NOT EXISTS error_events (
-        key TEXT PRIMARY KEY, place TEXT, kind TEXT, message TEXT, first_at TEXT, last_at TEXT,
-        count INTEGER DEFAULT 0, unsent INTEGER DEFAULT 0, sent_at TEXT)""")
-    _ready.add(key)
 
 
 def _describe(err: BaseException | str) -> tuple[str, str]:
@@ -165,7 +154,6 @@ def report(place: str, err: BaseException | str, *, conn=None, background: bool 
         else:
             log.error("[%s] %s: %s", place, kind, msg)
         conn = conn or db.get()
-        _ensure(conn)
         key, now = _key(place, kind, msg), _now()
         row = conn.execute("SELECT count, unsent, sent_at FROM error_events WHERE key=?", (key,)).fetchone()
         if row:

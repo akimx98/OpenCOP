@@ -17,7 +17,6 @@ import csv
 import html
 import io
 import re
-import sqlite3
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -34,65 +33,6 @@ CB_WWW_ID = "1f1e2ezMXg3vN6fbBwJv5NgMab8vMSxTXzutniA3Bsnk"
 CB_TEXTS_PAGE = "https://www.carbonbrief.org/interactive-tracking-negotiating-texts-at-the-cop31-climate-summit"
 CB_WWW_PAGE = "https://www.carbonbrief.org/interactive-who-wants-what-at-the-cop31-climate-change-summit"
 CB_CREDIT = "Carbon Brief"
-
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS live_texts (
-  id INTEGER PRIMARY KEY,
-  key TEXT UNIQUE,
-  body TEXT, agenda_item TEXT, symbol TEXT, title TEXT, cb_type TEXT,
-  published TEXT, pdf_url TEXT, cb_topic TEXT, dossier TEXT,
-  pages INTEGER, brackets INTEGER, options INTEGER, note TEXT,
-  first_seen TEXT, updated_at TEXT,
-  doc_id INTEGER, status TEXT DEFAULT 'a_recuperer',
-  attempts INTEGER DEFAULT 0, last_attempt TEXT, last_error TEXT,
-  notified INTEGER DEFAULT 0, diff_notified INTEGER DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS live_texts_dossier ON live_texts(dossier, published);
-CREATE TABLE IF NOT EXISTS dossier_status (cb_topic TEXT PRIMARY KEY, dossier TEXT, status TEXT, updated_at TEXT);
-CREATE TABLE IF NOT EXISTS positions (
-  id INTEGER PRIMARY KEY,
-  key TEXT UNIQUE,
-  dossier TEXT, actor TEXT, issue TEXT, stance TEXT, summary TEXT, quote TEXT,
-  source_kind TEXT, source_label TEXT, source_url TEXT, doc_id INTEGER,
-  said_on TEXT, created_at TEXT, access TEXT DEFAULT 'public'
-);
-CREATE INDEX IF NOT EXISTS positions_dossier ON positions(dossier, actor);
-CREATE TABLE IF NOT EXISTS extraction_log (doc_id INTEGER PRIMARY KEY, at TEXT, model TEXT, n INTEGER, error TEXT);
-CREATE TABLE IF NOT EXISTS social_posts (
-  uri TEXT PRIMARY KEY, handle TEXT, author TEXT, level TEXT, text TEXT, url TEXT,
-  created_at TEXT, fetched_at TEXT, links TEXT, extracted INTEGER DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS social_posts_created ON social_posts(created_at);
-CREATE TABLE IF NOT EXISTS field_notes (
-  id INTEGER PRIMARY KEY, dossier TEXT, user_id INTEGER, text TEXT, created_at TEXT, doc_id INTEGER, via TEXT
-);
-CREATE TABLE IF NOT EXISTS briefs (
-  id INTEGER PRIMARY KEY, dossier TEXT, created_at TEXT, period_start TEXT, body TEXT, sources TEXT, model TEXT
-);
-CREATE TABLE IF NOT EXISTS dossier_follows (user_id INTEGER, dossier TEXT, created_at TEXT, PRIMARY KEY(user_id, dossier));
-CREATE TABLE IF NOT EXISTS llm_usage (
-  id INTEGER PRIMARY KEY, at TEXT, model TEXT, purpose TEXT, input_tokens INTEGER, output_tokens INTEGER, cost REAL
-);
-"""
-
-_ready: set[str] = set()
-
-
-def ensure_schema(conn) -> None:
-    key = str(config.DB_PATH)
-    if key in _ready:
-        return
-    conn.executescript(SCHEMA)
-    cols = {r["name"] for r in conn.execute("PRAGMA table_info(live_texts)")}
-    if "diff_notified" not in cols:
-        conn.execute("ALTER TABLE live_texts ADD COLUMN diff_notified INTEGER DEFAULT 0")
-        conn.execute("UPDATE live_texts SET diff_notified=1")  # ne pas ré-alerter l'historique déjà traité
-    conn.commit()
-    try:
-        migrate_ace(conn)
-    except sqlite3.OperationalError:
-        pass  # table meta absente (base hors service) : migration au prochain démarrage
-    _ready.add(key)
 
 
 COP_UTC_OFFSET = "+03:00"  # Antalya (heure de Türkiye, UTC+3, sans heure d'été)
@@ -185,24 +125,6 @@ ACE_PATTERN = r"action for climate empowerment|\bace\b|climate empowerment|clima
               r"public participation|glasgow work programme|article 6 of the convention|autonomisation"
 
 
-def migrate_ace(conn) -> None:
-    """Une fois : l'ACE avait été rangée dans « technologie-capacites ». Textes et états suivent le thème Carbon
-    Brief, positions selon leur enjeu ou leur citation, et qui suivait l'ancien dossier suit aussi le nouveau."""
-    if db.meta_get(conn, "migration_ace", "") == "1":
-        return
-    for table in ("live_texts", "dossier_status"):
-        conn.execute(f"UPDATE {table} SET dossier='ace' WHERE lower(COALESCE(cb_topic,'')) "
-                     "IN ('action for climate empowerment','ace')")
-    rx = re.compile(ACE_PATTERN, re.I)
-    for r in conn.execute("SELECT id, issue, summary, quote FROM positions WHERE dossier='technologie-capacites'").fetchall():
-        if rx.search(" ".join(str(r[k] or "") for k in ("issue", "summary", "quote"))):
-            conn.execute("UPDATE positions SET dossier='ace' WHERE id=?", (r["id"],))
-    conn.execute("""INSERT OR IGNORE INTO dossier_follows(user_id,dossier,created_at)
-                    SELECT user_id, 'ace', created_at FROM dossier_follows WHERE dossier='technologie-capacites'""")
-    db.meta_set(conn, "migration_ace", "1")
-    conn.commit()
-
-
 def guess_dossier(text: str) -> str | None:
     """Dossier le plus probable d'un texte libre (alias, puis mots de la requête du dossier)."""
     low = (text or "").lower()
@@ -246,7 +168,6 @@ def _int(v: str) -> int | None:
 
 def sync_texts(conn, client: fetch.Client) -> list[int]:
     """Lit l'index Carbon Brief ; renvoie les ids des textes nouvellement annoncés."""
-    ensure_schema(conn)
     rows = _sheet(client, CB_TEXTS_ID, "Texts")
     if not rows:
         return []
@@ -297,7 +218,6 @@ def sync_texts(conn, client: fetch.Client) -> list[int]:
 
 
 def sync_status(conn, client: fetch.Client) -> int:
-    ensure_schema(conn)
     rows = _sheet(client, CB_TEXTS_ID, "agenda-status")
     n = 0
     for r in rows[1:]:
@@ -319,7 +239,6 @@ STANCES = {"priority": "priorité", "supports": "soutient", "does not support": 
 
 def sync_positions_cb(conn, client: fetch.Client) -> int:
     """Positions « Who wants what » de Carbon Brief (mise à jour à chaque passage)."""
-    ensure_schema(conn)
     rows = _sheet(client, CB_WWW_ID, "Sheet1")
     n = 0
     seen = set()
@@ -394,7 +313,6 @@ def _meta(t) -> dict[str, Any]:
 
 def link_existing(conn) -> int:
     """Rattache aux textes annoncés les documents déjà présents (collecte, ODS, dépôt manuel)."""
-    ensure_schema(conn)
     n = 0
     for t in conn.execute("SELECT * FROM live_texts WHERE doc_id IS NULL").fetchall():
         row = None
@@ -428,7 +346,6 @@ def compilation_hint(conn, doc_id: int) -> dict[str, str] | None:
     """Indice qu'un texte est une COMPILATION de toutes les propositions (contestée en bloc) : le nombre de crochets
     y sous-estime le désaccord. Sources : note de l'index Carbon Brief (« Still includes all proposals »), titre,
     premiers paragraphes du texte. None si rien ne l'indique."""
-    ensure_schema(conn)
     clue = None
     t = conn.execute("SELECT note FROM live_texts WHERE doc_id=? AND note IS NOT NULL ORDER BY id DESC LIMIT 1",
                      (doc_id,)).fetchone()
@@ -463,7 +380,6 @@ def tidy_texts(conn) -> dict[str, int]:
        versions. Ordre des versions : date de publication de l'index."""
     from . import ingest
 
-    ensure_schema(conn)
     # Tout sous ingest._write_lock (transaction courte, sans réseau) : _index_document relit lignée et version sous
     # ce verrou avant de décider, la lignée `neg:` et la version posées ici ne sont plus écrasées (critère 10).
     with ingest._write_lock:
@@ -508,7 +424,6 @@ def tidy_texts(conn) -> dict[str, int]:
 
 def retrieve_pending(conn, client: fetch.Client, limit: int = 20) -> dict[str, int]:
     """Une tentative polie par texte et par période : adresse du PDF, puis ODS par la cote."""
-    ensure_schema(conn)
     counts = {"recupere": 0, "bloque": 0, "absent": 0}
     cutoff = (datetime.now(timezone.utc) - timedelta(minutes=RETRY_MINUTES)).strftime("%Y-%m-%dT%H:%M:%SZ")
     rows = conn.execute(
@@ -552,7 +467,6 @@ def retrieve_pending(conn, client: fetch.Client, limit: int = 20) -> dict[str, i
 
 def attach_upload(conn, text_id: int, doc_id: int) -> None:
     """Dépôt manuel d'un texte annoncé (page Textes)."""
-    ensure_schema(conn)
     t = conn.execute("SELECT * FROM live_texts WHERE id=?", (text_id,)).fetchone()
     if not t:
         return
@@ -566,7 +480,6 @@ def attach_upload(conn, text_id: int, doc_id: int) -> None:
 
 
 def texts(conn, dossier_slug: str | None = None, pending_only: bool = False, limit: int = 200) -> list[dict]:
-    ensure_schema(conn)
     where, params = ["1=1"], []
     if dossier_slug:
         where.append("dossier=?")
@@ -583,7 +496,6 @@ def texts(conn, dossier_slug: str | None = None, pending_only: bool = False, lim
 
 def add_note(conn, user: dict, text: str, dossier_slug: str | None = None, via: str = "web") -> tuple[int, str | None]:
     """Note de terrain d'un contributeur (restreinte) : versée au corpus, rattachée à un dossier."""
-    ensure_schema(conn)
     text = text.strip()
     if not dossier_slug:
         first, _, rest = text.partition(" ")
@@ -608,7 +520,6 @@ def add_note(conn, user: dict, text: str, dossier_slug: str | None = None, via: 
 
 
 def notes(conn, dossier_slug: str | None = None, since: str | None = None, limit: int = 50) -> list[dict]:
-    ensure_schema(conn)
     where, params = ["1=1"], []
     if dossier_slug:
         where.append("n.dossier=?")
@@ -658,7 +569,6 @@ def stage_label(stage: str, lang: str = "en") -> str:
 # --- suivi de dossiers ---------------------------------------------------------------
 
 def follow(conn, user_id: int, slug: str, on: bool = True) -> None:
-    ensure_schema(conn)
     if on:
         conn.execute("INSERT OR IGNORE INTO dossier_follows(user_id,dossier,created_at) VALUES(?,?,?)",
                      (user_id, slug, now_iso()))
@@ -668,13 +578,11 @@ def follow(conn, user_id: int, slug: str, on: bool = True) -> None:
 
 
 def followed(conn, user_id: int) -> set[str]:
-    ensure_schema(conn)
     return {r[0] for r in conn.execute("SELECT dossier FROM dossier_follows WHERE user_id=?", (user_id,))}
 
 
 def followers(conn, slug: str | None) -> list[dict]:
     """Abonnés d'un dossier ayant lié Telegram (slug None : abonnés à au moins un dossier)."""
-    ensure_schema(conn)
     if slug:
         rows = conn.execute(
             """SELECT u.* FROM users u JOIN dossier_follows f ON f.user_id=u.id
@@ -688,7 +596,6 @@ def followers(conn, slug: str | None) -> list[dict]:
 
 def notify_new_texts(conn, send) -> int:
     """Alerte Telegram aux abonnés du dossier pour chaque texte annoncé pas encore signalé."""
-    ensure_schema(conn)
     n = 0
     for t in conn.execute("SELECT * FROM live_texts WHERE notified=0 ORDER BY id").fetchall():
         d = dossier(t["dossier"]) if t["dossier"] else None
@@ -742,7 +649,6 @@ def notify_retrieved(conn, send) -> int:
     Couvre les textes « à récupérer » au moment de l'annonce (anti-bot, dépôt manuel différé) : l'alerte d'arrivée
     porte le delta de crochets et d'options. Un texte récupéré dès l'annonce a déjà son delta et n'est pas repris.
     """
-    ensure_schema(conn)
     n = 0
     for t in conn.execute(
         "SELECT * FROM live_texts WHERE notified=1 AND diff_notified=0 AND doc_id IS NOT NULL ORDER BY id"
@@ -779,7 +685,6 @@ def bluesky_accounts() -> list[dict]:
 def sync_bluesky(conn, client: fetch.Client, limit: int = 30) -> int:
     import json
 
-    ensure_schema(conn)
     n = 0
     for acc in bluesky_accounts():
         res = client.get(BSKY.format(actor=acc["handle"], limit=limit))
@@ -813,7 +718,6 @@ def sync_bluesky(conn, client: fetch.Client, limit: int = 30) -> int:
 
 
 def social(conn, query_words: list[str] | None = None, since: str | None = None, limit: int = 40) -> list[dict]:
-    ensure_schema(conn)
     rows = conn.execute(
         "SELECT * FROM social_posts WHERE (? IS NULL OR created_at>=?) ORDER BY created_at DESC LIMIT 2000",
         (since, since)).fetchall()
@@ -838,7 +742,6 @@ def dossier_words(d: dict) -> list[str]:
 # --- vue d'ensemble -------------------------------------------------------------------
 
 def status_by_dossier(conn) -> dict[str, list[dict]]:
-    ensure_schema(conn)
     out: dict[str, list[dict]] = {}
     for r in conn.execute("SELECT * FROM dossier_status ORDER BY cb_topic"):
         out.setdefault(r["dossier"] or "autres", []).append(dict(r))
@@ -847,7 +750,6 @@ def status_by_dossier(conn) -> dict[str, list[dict]]:
 
 def overview(conn, user: dict | None = None) -> list[dict]:
     """Tableau des dossiers : état, dernier texte, crochets, positions, notes, suivi."""
-    ensure_schema(conn)
     status = status_by_dossier(conn)
     mine = followed(conn, user["id"]) if user else set()
     out = []

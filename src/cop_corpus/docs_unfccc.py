@@ -92,7 +92,6 @@ def _highest_seen(conn) -> int:
 def sync(conn, client: fetch.Client, stop_after: int = 3, max_probe: int = 25) -> dict[str, int]:
     """Essaie les fiches qui suivent la plus haute connue ; les nouvelles fiches de la COP31 deviennent des textes
     annoncés. Une requête par numéro, arrêt après ``stop_after`` absents d'affilée."""
-    live.ensure_schema(conn)
     counts = {"nouveaux": 0, "connus": 0, "autres": 0, "absents": 0}
     n, misses, last_found = _highest_seen(conn) + 1, 0, None
     for _ in range(max_probe):

@@ -144,7 +144,6 @@ def tidy(conn) -> dict[str, int]:
     """Remise en ordre idempotente des positions relevées : noms d'acteurs renormalisés (alias ajoutés depuis :
     « Arab Group Statement » → « Arab Group », « Presidence COP31 » → « Présidence COP31 »), puis doublons retirés
     (même acteur, même citation : un article repris par deux flux devenait deux documents)."""
-    live.ensure_schema(conn)
     renamed = 0
     for r in conn.execute("SELECT DISTINCT actor FROM positions").fetchall():
         canon = normalize_actor(r["actor"])
@@ -210,7 +209,6 @@ def _listed_source_sql(col: str = "d.source_id") -> tuple[str, list[str]]:
 
 def prune_unlisted(conn) -> int:
     """Retire les positions extraites de sources qui ne sont plus lues (idempotent)."""
-    live.ensure_schema(conn)
     clause, params = _listed_source_sql()
     cur = conn.execute(
         f"""DELETE FROM positions WHERE source_kind='extraction' AND doc_id IN (
@@ -220,7 +218,6 @@ def prune_unlisted(conn) -> int:
 
 
 def pending_docs(conn, limit: int = 10) -> list:
-    live.ensure_schema(conn)
     clause, params = _listed_source_sql()
     return conn.execute(
         f"""SELECT d.* FROM documents d LEFT JOIN extraction_log x ON x.doc_id=d.id
@@ -312,7 +309,6 @@ def extract_doc(conn, doc) -> int:
 
 
 def extract_social(conn, batch: int = 40) -> int:
-    live.ensure_schema(conn)
     rows = conn.execute(
         "SELECT * FROM social_posts WHERE extracted=0 AND created_at >= ? ORDER BY created_at LIMIT ?",
         (SINCE, batch)).fetchall()
@@ -336,37 +332,10 @@ def extract_social(conn, batch: int = 40) -> int:
     return n
 
 
-REQUEUE_FLAG = "positions_par_section_v1"
-REQUEUE_PREFIXES = ("enb-", "twn-", "g77-", "aosis-", "tr-cop31-", "eu-dgclima", "eu-statements")
-
-
-def requeue_for_sections(conn) -> int:
-    """Une fois : les déclarations et comptes rendus de négociation déjà lus en un seul appel (positions manquantes,
-    ex. la section ACE de la déclaration du G77) sont relus section par section. Les positions déjà relevées restent
-    (clé unique : pas de doublon)."""
-    from . import db
-
-    if db.meta_get(conn, REQUEUE_FLAG, "") == "1":
-        return 0
-    live.ensure_schema(conn)
-    likes = " OR ".join("COALESCE(d.source_id,'') LIKE ?" for _ in REQUEUE_PREFIXES)
-    likes += " OR " + " OR ".join("COALESCE(d.org,'') LIKE ?" for _ in POSITION_ORGS)
-    cur = conn.execute(
-        f"""DELETE FROM extraction_log WHERE doc_id IN (SELECT d.id FROM documents d WHERE ({likes})
-              AND COALESCE(d.published, d.fetched_at) >= ?)""",
-        (*[f"{p}%" for p in REQUEUE_PREFIXES], *POSITION_ORGS, SINCE))
-    db.meta_set(conn, REQUEUE_FLAG, "1")
-    conn.commit()
-    return cur.rowcount
-
-
 def run(conn, docs: int = 6) -> dict[str, int]:
     if not llm.enabled():
         return {}
     out = {"documents": 0, "positions": 0}
-    requeued = requeue_for_sections(conn)
-    if requeued:
-        out["relues_par_section"] = requeued
     pruned = prune_unlisted(conn)
     if pruned:
         out["retirees"] = pruned
@@ -378,7 +347,6 @@ def run(conn, docs: int = 6) -> dict[str, int]:
 
 
 def for_dossier(conn, slug: str, since: str | None = None, limit: int = 300) -> list[dict]:
-    live.ensure_schema(conn)
     rows = conn.execute(
         """SELECT * FROM positions WHERE dossier=? AND access='public' AND (? IS NULL OR created_at>=?)
            ORDER BY COALESCE(said_on, created_at) DESC, id DESC LIMIT ?""", (slug, since, since, limit)).fetchall()
@@ -398,7 +366,6 @@ def matrix(conn, slug: str) -> dict[str, Any]:
 
 
 def by_actor(conn, actor: str, limit: int = 200) -> list[dict]:
-    live.ensure_schema(conn)
     rows = conn.execute(
         """SELECT * FROM positions WHERE actor LIKE ? ORDER BY COALESCE(said_on, created_at) DESC LIMIT ?""",
         (f"%{actor}%", limit)).fetchall()
@@ -439,7 +406,6 @@ def divisions(conn, gid: str, dossier: str | None = None, since: str | None = No
     hors groupe qui partagent chaque attitude (ex. AOSIS et PMA avec l'UE, contre le Groupe arabe et l'Inde)."""
     from . import groupes
 
-    live.ensure_schema(conn)
     inside = group_actors(conn, gid)
     isos, idx = groupes.member_isos(conn, gid), None
     if isos:

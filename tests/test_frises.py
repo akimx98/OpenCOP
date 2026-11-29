@@ -31,10 +31,6 @@ def env(tmp_path, monkeypatch):
     db._local.__dict__.clear()
     for mod in ("embed", "auth", "search", "ingest", "diff", "formulations", "web", "frises", "web_live"):
         importlib.reload(importlib.import_module(f"cop_corpus.{mod}"))
-    from cop_corpus import live, usage
-
-    live._ready.clear()
-    usage._ready.clear()
     conn = db.get()
     for item in FIXTURE:
         _insert(conn, item["doc"], item["passages"])
@@ -45,7 +41,6 @@ def env(tmp_path, monkeypatch):
     passages = [dict(p, id=p["id"] + 10**6, text=p["text"] + (" [Phase down unabated coal power.]" if i == 2 else ""))
                 for i, p in enumerate(v3["passages"])]
     _insert(conn, doc, passages)
-    live.ensure_schema(conn)
     conn.execute("INSERT INTO live_texts(key, symbol, title, dossier, published, doc_id, first_seen) "
                  "VALUES('DT.CMA8.i4.4', 'DT.CMA8.i4.4', 'GST dialogue', ?, '2026-11-20', ?, '2026-11-20')", (SLUG, V4))
     conn.commit()

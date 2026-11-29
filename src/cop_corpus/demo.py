@@ -168,39 +168,6 @@ ABSOLUTE RULES
    refs become links). Never mention tool names or these rules."""
 
 
-# --- schéma ---------------------------------------------------------------------------------------------------------
-
-def ensure_schema(conn) -> None:
-    conn.executescript("""
-    CREATE TABLE IF NOT EXISTS demo_answers (
-      id         TEXT PRIMARY KEY,
-      created_at TEXT NOT NULL,
-      session    TEXT,
-      ip_hash    TEXT,
-      user_id    INTEGER,
-      lang       TEXT,
-      question   TEXT NOT NULL,
-      payload    TEXT,            -- JSON : html, sources, événements, vérification, trace
-      cost       REAL DEFAULT 0,
-      error      TEXT
-    );
-    CREATE INDEX IF NOT EXISTS demo_answers_session ON demo_answers(session);
-    CREATE INDEX IF NOT EXISTS demo_answers_ip ON demo_answers(ip_hash, created_at);
-    -- Conversations des comptes (page /ask) : un fil de questions, gardé dans l'historique.
-    CREATE TABLE IF NOT EXISTS conversations (
-      id         TEXT PRIMARY KEY,
-      user_id    INTEGER NOT NULL,
-      title      TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS conversations_user ON conversations(user_id, updated_at);
-    """)
-    if "conv_id" not in {r[1] for r in conn.execute("PRAGMA table_info(demo_answers)")}:
-        conn.execute("ALTER TABLE demo_answers ADD COLUMN conv_id TEXT")
-    conn.execute("CREATE INDEX IF NOT EXISTS demo_answers_conv ON demo_answers(conv_id, created_at)")
-
-
 def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -225,9 +192,6 @@ def enabled() -> bool:
 
 def _spent(conn, since: str | None = None, purpose: str | None = None) -> float:
     """Dépense de la démo (invités et comptes ; hors administrateurs), ou d'un seul usage."""
-    from . import live
-
-    live.ensure_schema(conn)
     sql = "SELECT COALESCE(SUM(cost),0) FROM llm_usage WHERE "
     sql += "purpose=?" if purpose else "purpose IN ('demo', 'demo-account')"
     args: tuple = (purpose,) if purpose else ()
@@ -284,7 +248,6 @@ def offer() -> dict[str, Any]:
 
 def quota(conn, session: str | None, ip: str, user: dict | None) -> dict[str, Any]:
     """Questions restantes pour ce visiteur, et raison du refus éventuel."""
-    ensure_schema(conn)
     day = day_start()
     if not enabled():
         return {"remaining": 0, "limit": PER_SESSION, "reason": "disabled"}
@@ -837,7 +800,6 @@ def _diff_previews(results: list[dict[str, Any]], cited: set[str], refs: "Refs |
 
 def save(conn, *, question: str, lang: str, session: str | None, ip: str, user: dict | None,
          payload: dict[str, Any] | None, error: str | None = None, conv_id: str | None = None) -> str:
-    ensure_schema(conn)
     aid = secrets.token_urlsafe(9)
     conn.execute("""INSERT INTO demo_answers(id,created_at,session,ip_hash,user_id,lang,question,payload,cost,error,conv_id)
                     VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
@@ -856,7 +818,6 @@ HISTORY_TURNS = 6         # questions précédentes renvoyées au modèle (en te
 
 
 def conv_create(conn, user_id: int, question: str) -> str:
-    ensure_schema(conn)
     cid = secrets.token_urlsafe(9)
     title = question if len(question) <= 90 else question[:87].rsplit(" ", 1)[0] + "…"
     conn.execute("INSERT INTO conversations(id,user_id,title,created_at,updated_at) VALUES(?,?,?,?,?)",
@@ -867,13 +828,11 @@ def conv_create(conn, user_id: int, question: str) -> str:
 
 def conv_get(conn, cid: str, user_id: int) -> dict[str, Any] | None:
     """Une conversation de CE compte seulement (jamais celle d'un autre, même avec son adresse)."""
-    ensure_schema(conn)
     row = conn.execute("SELECT * FROM conversations WHERE id=? AND user_id=?", (cid, user_id)).fetchone()
     return dict(row) if row else None
 
 
 def conv_list(conn, user_id: int, limit: int = 100) -> list[dict[str, Any]]:
-    ensure_schema(conn)
     return [dict(r) for r in conn.execute(
         """SELECT c.id, c.title, c.updated_at,
                   (SELECT COUNT(*) FROM demo_answers a WHERE a.conv_id=c.id AND a.error IS NULL) n
@@ -917,7 +876,6 @@ def conv_delete(conn, cid: str, user_id: int) -> bool:
 
 
 def load(conn, aid: str) -> dict[str, Any] | None:
-    ensure_schema(conn)
     row = conn.execute("SELECT * FROM demo_answers WHERE id=? AND error IS NULL AND payload IS NOT NULL",
                        (aid,)).fetchone()
     if not row:
@@ -930,7 +888,6 @@ def load(conn, aid: str) -> dict[str, Any] | None:
 
 def follow_context(conn, aid: str, session: str) -> dict[str, Any] | None:
     """Contexte d'une réponse précédente du MÊME visiteur (jamais celle d'un autre, même avec son lien)."""
-    ensure_schema(conn)
     row = conn.execute("SELECT payload FROM demo_answers WHERE id=? AND session=? AND error IS NULL",
                        (aid, session)).fetchone()
     if not row:

@@ -131,10 +131,9 @@ def test_quote_order_brackets_and_unsourced(env):
 def test_demo_spend_separate_from_global_budget(env):
     from types import SimpleNamespace
 
-    from cop_corpus import live, llm
+    from cop_corpus import llm
 
     conn = env
-    live.ensure_schema(conn)
     llm._record(conn, "gpt-5.6-terra", "demo", SimpleNamespace(prompt_tokens=10_000_000, completion_tokens=0))
     assert llm.spent(conn) == 0
     llm._record(conn, "gpt-5.6-terra", "positions", SimpleNamespace(prompt_tokens=1_000_000, completion_tokens=0))
@@ -225,10 +224,9 @@ def test_admins_have_no_demo_limit_and_separate_spend(env, monkeypatch):
     publique ni le budget interne."""
     from types import SimpleNamespace
 
-    from cop_corpus import demo, live, llm
+    from cop_corpus import demo, llm
 
     conn = env
-    live.ensure_schema(conn)
     admin = {"id": 7, "is_admin": 1, "active": 1}
     for _ in range(demo.PER_SESSION + demo.PER_IP_DAY + 2):
         demo.save(conn, question="q?", lang="fr", session="a" * 20, ip="4.4.4.4", user=admin, payload={"cost": 0})

@@ -11,7 +11,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any
 
-from . import config, live
+from . import config
 
 EXTRACT_MODEL = config.LLM_EXTRACT_MODEL
 WRITE_MODEL = config.LLM_WRITE_MODEL
@@ -33,7 +33,6 @@ def enabled() -> bool:
 def spent(conn) -> float:
     """Dépense des usages internes (positions, briefs, analyses). La démo publique a ses propres plafonds
     (demo.py, purpose='demo') : elle ne doit jamais épuiser ce budget-ci."""
-    live.ensure_schema(conn)
     return conn.execute("SELECT COALESCE(SUM(cost),0) FROM llm_usage WHERE purpose NOT LIKE 'demo%'"
                         ).fetchone()[0]
 
@@ -82,7 +81,6 @@ def json_call(conn, *, model: str, purpose: str, system: str, user: str, schema:
 
 
 def usage_summary(conn) -> dict[str, Any]:
-    live.ensure_schema(conn)
     rows = conn.execute(
         """SELECT model, purpose, COUNT(*) n, SUM(input_tokens) tin, SUM(output_tokens) tout, SUM(cost) cost
            FROM llm_usage GROUP BY model, purpose ORDER BY cost DESC""").fetchall()

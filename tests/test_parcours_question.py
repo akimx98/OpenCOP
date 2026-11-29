@@ -29,10 +29,6 @@ def env(tmp_path, monkeypatch):
     for mod in ("embed", "auth", "search", "ingest", "alerts", "diff", "llm", "demo", "telegram", "mailin", "web",
                 "web_live"):
         importlib.reload(importlib.import_module(f"cop_corpus.{mod}"))
-    from cop_corpus import live, usage
-
-    live._ready.clear()
-    usage._ready.clear()
     return db.get()
 
 

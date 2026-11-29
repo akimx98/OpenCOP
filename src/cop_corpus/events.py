@@ -38,10 +38,6 @@ def _minutes(t: str | None) -> int:
 
 
 def _load(conn, day: int | None) -> list[dict[str, Any]]:
-    from . import pavillons
-
-    pavillons.ensure_schema(conn)
-    agenda.ensure_schema(conn)
     out: list[dict[str, Any]] = []
     where, params = "cancelled=0", []
     if day:

@@ -113,7 +113,6 @@ def run_forever(stop=None, interval: int = 60) -> None:
     if not config.LIVE:
         return
     conn = db.connect()
-    live.ensure_schema(conn)
     client = fetch.Client()
     first = not conn.execute("SELECT 1 FROM live_texts LIMIT 1").fetchone()
     last: dict[str, float] = {}
