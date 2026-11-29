@@ -1,0 +1,72 @@
+# 2026-11-29 — Phase 4 : accès bridé au VPS pour un rapport de santé
+
+*Taille : M (sécurité, VPS partagé) · Statut : validé (accord d'Akim le 29/11 : « Oui, prépare-le ») · Programme :
+[revue d'architecture](2026-11-27-revue-architecture.md)*
+*Fichiers concernés : `cli.py` (`cop health`), nouveau `health.py`, nouveau `scripts/opencop-health.sh`,
+`scripts/install-health-key.sh`, `~/.ssh/authorized_keys` du VPS (ajout d'une ligne), tests*
+
+## Problème
+
+La surveillance quotidienne tourne sur le Mac : rien ne la lance quand il est éteint ou en veille, et les réseaux
+d'hôtel bloquent le port 22. Une surveillance dans le cloud demanderait une clé SSH : avec l'accès habituel
+(`debian`, sudo sans mot de passe), une clé volée donnerait tout le VPS, voisins compris.
+
+## Faits
+
+- `~/.ssh/authorized_keys` du VPS : 3 lignes, dont deux clés à commande forcée pour des déploiements voisins
+  (`command="/home/debian/deploy.sh",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty`) : précédent
+  sur ce VPS. `debian` a sudo sans mot de passe.
+- CONVENTIONS (mcp-edge) §8 : sur un fichier partagé, **ajouter**, jamais réécrire ; remplacement par un temporaire
+  puis `mv`.
+
+## Conception
+
+- Une clé ed25519 dédiée, créée sur le Mac (`~/.ssh/opencop_health`, jamais dans le dépôt ni dans un journal ni
+  dans la conversation), dont la partie publique est **ajoutée** à `authorized_keys` avec
+  `restrict,command="/home/debian/opencop-health.sh"` (`restrict` coupe redirections, agent, X11, pty, rc).
+- `/home/debian/opencop-health.sh` (copie de `scripts/opencop-health.sh`, installée par
+  `scripts/install-health-key.sh`) : **ignore** `SSH_ORIGINAL_COMMAND`, ne prend aucun argument, n'écrit rien,
+  affiche un rapport JSON : état des conteneurs cop31-* (actif, depuis quand), mémoire anonyme / plafond /
+  événements du cgroup, codes de sortie Docker sur 26 h (comptes), `/healthz` et `/healthz/deep`, puis
+  `cop health` exécuté dans le conteneur `app`.
+- `cop health` (dans le conteneur) : base ouverte en lecture seule ; problèmes du chien de garde (`watchdog.issues`
+  sans checkpoint), âges des battements, version du schéma, taille du WAL, documents par statut, erreurs des 24 h
+  agrégées par clé (nombre, dernière date, message tronqué à 160 caractères), fraîcheur des frises ; **jamais** de
+  titre ou extrait de document, de question d'utilisateur, d'adresse e-mail, d'IP ni de secret.
+- La surveillance dans le cloud (routine Claude) recevra la clé privée par un secret de son environnement, posé par
+  Akim (Claude ne manipule pas de secret dans un formulaire).
+
+## Modes de panne
+
+| Cas | Effet | Parade |
+|---|---|---|
+| Clé privée volée | lecture du rapport de santé seulement | commande forcée + `restrict` ; aucune donnée sensible dans le rapport ; révocation = retirer la ligne |
+| Script modifié par erreur dans le dépôt | la clé exécuterait autre chose | la clé pointe une **copie** dans `/home/debian`, installée à la main par le script d'installation, pas par `ship.sh` |
+| `authorized_keys` corrompu | perte d'accès SSH | ajout par `>>` après sauvegarde ; vérification de connexion par la clé habituelle avant de fermer |
+| Rapport trop long ou lent | délai | sorties bornées, délai de 60 s |
+
+## Critères d'acceptation
+
+1. `cop health` n'écrit rien (base `mode=ro`, aucun checkpoint) ; test : aucun champ texte ne contient un titre de
+   document, une question, une adresse e-mail ni une IP présents dans une base de test piégée.
+2. `scripts/opencop-health.sh` ignore tout argument et `SSH_ORIGINAL_COMMAND` (test shell ou relecture) ; sortie
+   JSON valide.
+3. En production : la clé dédiée donne le rapport ; `ssh -i … debian@VPS 'id; ls /'` renvoie **le rapport**, pas
+   le résultat de la commande ; `ssh -N -L …` (redirection) refusé ; pas de shell interactif.
+4. `authorized_keys` : seule une ligne ajoutée, les trois autres identiques (empreinte avant / après) ; l'accès
+   habituel fonctionne toujours.
+5. La clé privée n'apparaît ni dans le dépôt, ni dans un journal, ni dans la conversation.
+6. Suite complète verte ; architecture.md (surveillance) et CLAUDE.md (« Production ») à jour.
+
+## Hors périmètre
+
+Tailscale ; mise en place de la routine cloud (elle suit une fois le secret posé par Akim).
+
+## Revue
+
+Tour 1 (`reviewer`, en adversaire, 29/11) : **non bloquant** ; ni exécution détournée, ni écriture, ni fuite avérée.
+Durcissements faits avant installation : une exécution à la fois (`flock` sur le script, réponse « occupe ») ;
+`PATH`, `LC_ALL`, `LANG` fixés en tête (sshd du VPS accepte `LANG` et `LC_*` du client ; `PermitUserEnvironment
+no`) ; le rapport ne publie plus le texte des erreurs (lieu|type, empreinte, nombre, date) ; l'installateur refuse
+une clé déjà présente sans la commande forcée. Vérifié sur le VPS : `python3`, `timeout`, `flock` présents ;
+lignes `exitCode=NNN` dans `journalctl -u docker`.

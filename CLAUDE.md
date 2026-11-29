@@ -93,6 +93,8 @@ partagée (`data/`, WAL).
 Requête en lecture : `ssh … 'cd RAG_cop_climat && sudo docker compose -f deploy/docker-compose.yml exec -T app
 python -'` avec un script sur l'entrée standard. Redémarrages et codes de sortie : `sudo journalctl -u docker |
 grep exitCode` (pas `docker inspect`). Reconstruire le worker tue les `exec` en cours dans ce conteneur.
+Rapport de santé JSON (lecture seule) : `/home/debian/opencop-health.sh` sur le VPS, seule commande de la clé SSH
+dédiée `opencop-health` (architecture.md §6).
 
 ## Style
 

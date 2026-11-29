@@ -302,6 +302,24 @@ C'est `.github/workflows/sonde.yml` : toutes les 15 min, `/healthz/deep` sur ope
 cop31.akimx.fr, échec après deux essais à 2 min d'intervalle (e-mail de GitHub au propriétaire du dépôt) ; GitHub
 suspend les workflows planifiés après 60 jours sans commit.
 
+Rapport de santé à distance (note 2026-11-29-phase4-acces-sante) : une clé SSH dédiée, à commande forcée
+(`restrict,command="/home/debian/opencop-health.sh"` dans `authorized_keys` du VPS), ne peut que lancer
+`/home/debian/opencop-health.sh`, **copie** de `scripts/opencop-health.sh` posée par `scripts/install-health-key.sh`
+(jamais par `ship.sh` : modifier le script du dépôt ne change rien sur le VPS sans réinstallation ; l'installateur
+refuse si la clé figure déjà dans `authorized_keys` sans la commande forcée). Le script ignore
+tout argument et la commande demandée par le client, n'écrit rien, fixe son environnement (`PATH` connu,
+`LC_ALL=C`), ne tourne qu'une fois à la fois (`flock` sur lui-même, sinon `{"erreur": "occupe"}`) et affiche un seul
+objet JSON (champ `erreur` par partie en échec ; 20 s par partie, budget global de 60 s) : conteneurs `cop31-*` (état, depuis), mémoire du cgroup
+de chaque conteneur actif (`anon`, `file`, `memory.max`, `memory.events`), comptes de `exitCode` du démon Docker
+sur 26 h, statut et durée de `/healthz` et `/healthz/deep`, puis `cop health` dans le conteneur `app`.
+`cop health` (`health.py`) ouvre la base en lecture seule (`mode=ro`, `query_only`, sans `db.connect` ni
+checkpoint : `watchdog.issues(checkpoint=False)`, donc sans le contrôle « wal ») et rend : problèmes du chien de
+garde, âges des battements `hb:*` contre `hb_expect:*`, version du schéma contre celle du code, taille du WAL,
+documents par statut, erreurs `error_events` vues sur 24 h (lieu|type, empreinte de la clé, compteur cumulé,
+dernière date ; jamais le texte du message, lisible par l'accès SSH habituel), fraîcheur des frises, nombre de notifications créées sur 24 h. Jamais de titre ni d'extrait, de
+question, d'adresse e-mail, d'IP ni de secret (comptes et clés seulement ; filtre e-mail, IP et jetons sur toutes
+les chaînes ; testé par `tests/test_sante.py`). Révocation : retirer la ligne de `authorized_keys`.
+
 ## 7. Réglages
 
 Tous lus dans `config.py` (variables d'environnement, fichier `deploy/.env` en production). Un test vérifie que ce

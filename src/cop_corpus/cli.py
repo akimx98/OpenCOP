@@ -401,6 +401,13 @@ def cmd_migrate(args) -> None:
     print(f"migrée ({avant} → {apres})")
 
 
+def cmd_health(args) -> None:
+    """Rapport de santé JSON, base en lecture seule (scripts/opencop-health.sh). Code de sortie toujours 0."""
+    from . import health
+
+    print(json.dumps(health.report(), ensure_ascii=False, default=str))
+
+
 def cmd_mcp_stdio(args) -> None:
     from . import mcp_server
 
@@ -567,6 +574,8 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("migrate", help="migrer le schéma de la base (lancé par scripts/ship.sh avant la mise en service)")
     s.add_argument("--check", action="store_true", help="dire seulement si la base est à jour (code 1 sinon)")
     s.set_defaults(func=cmd_migrate)
+    sub.add_parser("health", help="rapport de santé JSON, base en lecture seule (surveillance à distance)").set_defaults(
+        func=cmd_health)
     sub.add_parser("mcp-stdio", help="serveur MCP en stdio (usage local)").set_defaults(func=cmd_mcp_stdio)
 
     args = p.parse_args(argv)

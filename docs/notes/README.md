@@ -24,3 +24,4 @@
 | [2026-11-27 — Phase 2 : le site ne calcule plus en fond](2026-11-27-phase2-site-sans-fond.md) | livré (27/11) | `web_live.py`, `server.py`, `worker.py`, `frises.py`, `db.py`, `extract.py`, `search.py` | #32 (#18 fermée) |
 | [2026-11-29 — Phase 5 : ce que voit l'utilisateur hors session](2026-11-29-phase5-hors-session-visible.md) | livré (29/11) | gabarits, `i18n.py`, `web.py`, `mcp_server.py`, `telegram.py` | — |
 | [2026-11-29 — Mémoire du worker : pics jamais rendus au système](2026-11-29-memoire-worker.md) | livré (29/11) ; vérif. 24 h / 72 h | nouveau `memoire.py`, `worker.py` (`run_forever`, `watch_once`, `indexing_forever`, `submissions_once`), `frises.py` (`compute_all`) | #33 |
+| [2026-11-29 — Phase 4 : accès bridé au VPS pour un rapport de santé](2026-11-29-phase4-acces-sante.md) | en cours | `health.py`, `cli.py`, `scripts/opencop-health.sh`, `scripts/install-health-key.sh`, `authorized_keys` du VPS | — |

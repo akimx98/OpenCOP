@@ -210,9 +210,11 @@ def _antibot_only(text: str | None) -> bool:
     return isinstance(counts, dict) and set(counts) == {"antibot"}
 
 
-def issues(conn, process: str | None = None, now: datetime | None = None) -> list[dict[str, Any]]:
+def issues(conn, process: str | None = None, now: datetime | None = None,
+           checkpoint: bool = True) -> list[dict[str, Any]]:
     """Problèmes constatés maintenant : [{key, level (bloquant|degrade), message}]. N'écrit rien, hormis le
-    checkpoint passif du WAL (report de pages déjà validées dans la base)."""
+    checkpoint passif du WAL (report de pages déjà validées dans la base) ; `checkpoint=False` (`cop health`, base
+    en lecture seule) : pas de checkpoint, donc pas de contrôle « wal »."""
     now = now or _now()
     out: list[dict[str, Any]] = []
 
@@ -284,6 +286,8 @@ def issues(conn, process: str | None = None, now: datetime | None = None) -> lis
     #    attente après un checkpoint passif (ni la taille du fichier WAL, qui ne rétrécit pas toujours, ni la date de
     #    la base, qui ne change qu'aux checkpoints). Signal plus précoce que les battements (#21).
     try:
+        if not checkpoint:
+            raise sqlite3.Error("checkpoint non demandé")
         if conn.in_transaction:   # checkpoint impossible dans une transaction (et l'annulerait) : l'autre processus voit
             raise sqlite3.Error("connexion en transaction")
         busy, log_pages, done = conn.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
