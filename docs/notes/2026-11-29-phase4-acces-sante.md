@@ -91,3 +91,27 @@ lignes `exitCode=NNN` dans `journalctl -u docker`.
   **Voie proposée** : exposer le même rapport en HTTPS (`/healthz/report`), protégé par un jeton posé comme
   network secret par Akim pour l'hôte `opencop.org` ; la partie « hôte » (codes de sortie, mémoire des conteneurs)
   écrite toutes les 10 min par une tâche cron de l'hôte dans `data/` (lecture par le site). À décider.
+
+## Voie retenue pour le cloud : rapport HTTPS protégé par un jeton (décidée le 29/11)
+
+Conception :
+- **Hôte** : un fichier `/etc/cron.d/opencop-health` (nouveau fichier, rien d'existant modifié) lance
+  `/home/debian/opencop-health.sh` toutes les 10 min et écrit sa sortie dans `data/health_host.json`
+  (temporaire puis `mv`). Le répertoire `data/` est monté dans le conteneur du site.
+- **Site** : `GET /healthz/report` ; jeton comparé par `hmac.compare_digest` à `COP_HEALTH_TOKEN` (`config.py`,
+  architecture §7) dans l'en-tête `Authorization: Bearer` ; sans réglage → 404 ; jeton faux ou absent → 401 sans
+  détail ; réponse `{"hote": <fichier, avec son âge>, "application": health.report()}` calculée dans un fil
+  (page `def`), rien n'est écrit ; `NOT_INDEXED` + `ROBOTS` ; l'en-tête n'est jamais journalisé.
+- **Jeton** : généré sur le Mac dans `~/.config/opencop/health_token` (600), ajouté à `deploy/.env` du VPS par
+  `>>` sans être affiché ; Akim le copie une fois (`pbcopy`) dans un *network secret* de l'environnement cloud,
+  hôte `opencop.org`, type Bearer : le proxy d'Anthropic l'ajoute aux requêtes, la machine cloud ne le voit jamais.
+- **Routine cloud quotidienne** : lit `https://opencop.org/healthz/report`, applique les seuils, ouvre une issue
+  GitHub `suite` (e-mail de GitHub à Akim) si quelque chose ne va pas ; ne déploie rien.
+
+Critères :
+7. `/healthz/report` : 404 sans réglage, 401 sans jeton ou avec un mauvais jeton (temps constant), 200 et JSON avec
+   le bon ; aucune écriture ; rien de sensible (mêmes tests que `cop health`) ; page `def` (liste fermée des pages
+   async) ; classée `NOT_INDEXED` et dans `ROBOTS`.
+8. Fichier de l'hôte absent ou vieux de plus de 30 min : signalé dans la réponse (`hote.erreur` ou `hote.age_min`).
+9. En production : `curl` sans jeton → 401 ; avec le jeton (lu depuis le fichier, jamais affiché) → 200 ; le
+   fichier de l'hôte se renouvelle toutes les 10 min ; `/etc/cron.d` ne gagne qu'un fichier.
