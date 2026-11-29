@@ -672,6 +672,46 @@ def resolve_pair_info(conn, a: str, b: str, appel: int | None = None,
     return {"doc_a": pick[0], "doc_b": pick[1], "appel": pick[2], "appels_communs": common}
 
 
+TOPIC_REQUIRED = ("A subject is required: pass dossier=<slug|alias> (negotiation item) or appel=<id> (call). Pick it "
+                  "from the user's question among `appels_communs` / `dossiers` below; if the question does not say, "
+                  "ask the user. Never compare two actors without a subject.")
+
+
+def topic_choices(conn, a: str, b: str | None = None, limit: int = 8) -> dict[str, Any]:
+    """Sans sujet, aucune comparaison : appels auxquels `a` et `b` ont répondu (ou ceux de `a` si `b` est absent), les
+    plus récents d'abord, et dossiers de ces appels. Acteur inconnu : UnknownActor, sauf groupe sans soumission propre
+    (listes vides)."""
+    from . import groupes as grp
+
+    def calls(ref: str) -> list[int]:
+        try:
+            out = []
+            for x in _actor_items(conn, ref, indexed_only=True):  # du plus récent au plus ancien
+                if x["call_id"] and x["call_id"] not in out:
+                    out.append(x["call_id"])
+            return out
+        except UnknownActor:
+            if grp.group_id(ref):
+                return []
+            raise
+
+    ids = calls(a)
+    if b:
+        other = set(calls(b))
+        ids = [c for c in ids if c in other]
+    ids = ids[:limit]
+    marks = ",".join("?" * len(ids))
+    rows = conn.execute(f"""SELECT dossier, COUNT(*) n FROM sub_call_dossiers WHERE call_id IN ({marks})
+                            GROUP BY dossier ORDER BY n DESC, dossier""", ids).fetchall() if ids else []
+    out = {"sujet_requis": TOPIC_REQUIRED, "appels_communs" if b else "appels": calls_brief(conn, ids),
+           "dossiers": [{"dossier": r["dossier"], "nom": (live.dossier(r["dossier"]) or {}).get("nom"),
+                         "appels": r["n"]} for r in rows]}
+    if not ids:
+        out["aucun_appel"] = ("No call found for this pair: see dossiers(), or soumissions(groupe=…) / "
+                              "soumissions(auteur=…) to see who submitted on what.")
+    return out
+
+
 def calls_brief(conn, call_ids: list[int]) -> list[dict[str, Any]]:
     """Appels candidats, en bref : à proposer quand plusieurs conviennent (jamais un choix silencieux)."""
     out = []
@@ -708,10 +748,17 @@ def date_gap(conn, doc_a: int, doc_b: int) -> dict[str, Any] | None:
     return out
 
 
-def latest_doc(conn, ref: str, appel: int | None = None) -> int:
+def latest_doc(conn, ref: str, appel: int | None = None, dossier: str | None = None) -> int:
+    """Dernière soumission indexée de l'acteur (dans `appel`, ou sur un appel du dossier `dossier`)."""
     if str(ref).strip().isdigit():
         return int(ref)
-    return _actor_items(conn, ref, appel, indexed_only=True)[0]["doc_id"]
+    items = _actor_items(conn, ref, appel, indexed_only=True)
+    if dossier:
+        calls = set(dossier_call_ids(conn, dossier))
+        items = [x for x in items if x["call_id"] in calls]
+        if not items:
+            raise UnknownActor(f"pas de soumission de « {ref} » sur un appel du dossier « {dossier} »")
+    return items[0]["doc_id"]
 
 
 # --- rattachement des appels aux dossiers de négociation ------------------------------------------------------

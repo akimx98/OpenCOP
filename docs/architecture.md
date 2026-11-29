@@ -171,7 +171,7 @@ alertes s'il a été déposé il y a plus de 14 jours ; seules les soumissions d
 
 - **Analyse et comparaison par le LLM du client** (coût porté par l'abonnement de l'utilisateur, aucun appel IA du
   serveur) : `soumissions(document=…)` renvoie les passages et une consigne (résumé, points soulevés, force du
-  langage 1 constate / 2 suggère / 3 demande / 4 exige, citations mot pour mot) ; `comparer_soumissions(a, b)`
+  langage 1 constate / 2 suggère / 3 demande / 4 exige, citations mot pour mot) ; `comparer_soumissions(a, b, dossier=…)`
   renvoie les deux textes et la consigne de comparaison, puis `comparer_soumissions(a=<doc>, b=<doc>,
   qualifications=[…])` reçoit la qualification de chaque point (accord / partiel / conflit / un seul côté, forces,
   citations). Le serveur vérifie chaque citation dans le document (force ramenée à 2 si elle n'y figure pas mot pour
@@ -181,6 +181,9 @@ alertes s'il a été déposé il y a plus de 14 jours ; seules les soumissions d
   partiellement ; sinon alignées. Le résultat est gardé en cache (`model='client'`) : alignements des dossiers et
   matrice. « Contre tout l'appel » et le mode « membres d'un groupe » ne calculent rien : ils renvoient les
   comparaisons en cache et les paires à comparer.
+- **Toujours sur un sujet** (décision du 29/11/2026) : sans `dossier` ni `appel` (et sans `doc_id`, qui fixe déjà
+  l'appel), `comparer_soumissions` ne compare rien et renvoie `sujet_requis` avec les appels communs et leurs dossiers
+  (`soumissions.topic_choices`) ; un document et un nom d'acteur : l'appel du document.
 - **Plus d'analyse par le serveur** (retirée le 29/11/2026) : les analyses et comparaisons qu'il a faites jusqu'au
   17/11/2026 (`sub_analysis`, positions `source_kind='soumission'` de la rubrique « positions écrites ») restent lues
   telles quelles ; une paire déjà comparée est toujours lue dans le cache (`soumissions.cached_comparison`), jamais
@@ -229,7 +232,7 @@ par famille d'outils ; le détail est dans la description de chaque outil. Un te
 | `dossier` | un dossier : état, textes, positions, positions écrites, soumissions liées |
 | `positions` | qui veut quoi (acteur, dossier, période) ; `divisions=true` : clivages internes d'un groupe (sous-groupes, membres) et alliés hors groupe ; `compact`, `limite` + `decalage` (pagination) |
 | `soumissions` | appels, qui a soumis quoi, par dossier ou par groupe ; `document=` : analyse |
-| `comparer_soumissions` | comparaison de deux acteurs (repli : sous-groupes et membres, puis dernière soumission ; écart de dates signalé ; appels candidats listés), ou contre tout un appel ; `acteurs=` : matrice (cache) |
+| `comparer_soumissions` | comparaison de deux acteurs **sur un sujet** (`dossier` ou `appel` obligatoire, sauf `doc_id` ; sans sujet : aucune comparaison, sujets communs proposés) (repli : sous-groupes et membres, puis dernière soumission ; écart de dates signalé ; appels candidats listés), ou contre tout un appel ; `acteurs=` : matrice (cache) |
 | `groupes` | membres sourcés d'un groupe, groupes d'une Partie |
 | `programme` | où et quand aller (jour, sujets, sujets suivis) |
 | `pavillons` | contenu des programmes des pavillons, comptages, couverture |

@@ -11,7 +11,8 @@ Follow `cop31-protocol`. Answer in the user's language.
    COP31", ECOFIN climate finance), then internal coordination documents (`acces="restreint"`) if any.
 2. What the EU asked the UNFCCC in writing: `soumissions(auteur="EU")` then `soumissions(document=<id>)` (points
    raised, language strength, exact quotes; level 2). To anticipate an attack:
-   `comparer_soumissions("EU", "<group or Party>")` shows where written positions diverge. Who is in which group:
+   `comparer_soumissions("EU", "<group or Party>", dossier="<item>")` shows where written positions diverge (always
+   with a subject: `dossier=` or `appel=`; without one, nothing is compared). Who is in which group:
    `groupes(groupe=…)` / `groupes(partie=…)` (sourced lists; AGN and Arab Group by equivalence — say so; LMDC,
    AILAC, ALBA, CfRN: unverified list, do not infer their membership).
 3. Commitments: EU NDC (`types=["ndc"]`, `partie="EU"`), climate law and 2040 target (`types=["loi_ue"]`).

@@ -1121,7 +1121,10 @@ def test_compare_group_through_members(env, monkeypatch):
         return {"summary": "r", "summary_en": "s", "matters": []}
 
     monkeypatch.setattr(llm, "json_call", fake_llm)
-    out = mcp_server.comparer_soumissions("EU", "PMA")
+    # Sans sujet : aucune comparaison, les sujets possibles (groupe sans soumission propre : listes vides).
+    none = mcp_server.comparer_soumissions("EU", "PMA")
+    assert "sujet_requis" in none and none["appels_communs"] == [] and "a_comparer" not in none
+    out = mcp_server.comparer_soumissions("EU", "PMA", dossier="gga")
     assert out["b"]["mode"] == "membres" and out["b"]["couverture"] == "2 membre(s) sur 3 listés"
     assert out["b"]["membres_ayant_soumis"] == ["Nepal", "Tuvalu"]
     assert out["comparaisons"] == [] and len(out["a_comparer"]) == 2  # rien calculé côté serveur
@@ -1362,7 +1365,13 @@ def test_client_side_analysis_and_scoring(env, monkeypatch):
     lm = conn.execute("SELECT doc_id FROM sub_items WHERE entity='Saudi Arabia'").fetchone()[0]
     a = mcp_server.soumissions(document=str(eu))
     assert a["passages"] and "MOT POUR MOT" in a["consigne"] and "analyse_existante" not in a
-    step1 = mcp_server.comparer_soumissions("EU", "LMDC")
+    # Sans sujet : ni texte ni cache, l'appel commun et son dossier sont proposés (décision du 29/11).
+    none = mcp_server.comparer_soumissions("EU", "LMDC")
+    assert "sujet_requis" in none and "a" not in none and "passages" not in str(none)
+    assert [c["appel"] for c in none["appels_communs"]] == [1] and none["dossiers"][0]["dossier"] == "adaptation"
+    alone = mcp_server.comparer_soumissions("EU")
+    assert "sujet_requis" in alone and [c["appel"] for c in alone["appels"]] == [1]
+    step1 = mcp_server.comparer_soumissions("EU", "LMDC", dossier="gga")
     assert step1["a"]["doc_id"] == eu and step1["b"]["passages"] and "qualifications" in step1["consigne"]
     quals = [{"point": "headline indicators", "a_position": "pour", "b_position": "contre", "a_force": 4, "b_force": 4,
               "relation": "conflit", "a_citation": "urges Parties to adopt a limited set of headline indicators",
@@ -1375,13 +1384,19 @@ def test_client_side_analysis_and_scoring(env, monkeypatch):
     assert finance["a_force"] == 2 and finance["a_citation_verifiee"] is False  # citation inventée : plus « forte »
     # 1 conflit central, 0 % d'accord → non alignées ; le conflit sur « finance » devient secondaire.
     assert out["indication"] == "non_aligne" and out["qualifie_par"].startswith("le LLM")
-    again = mcp_server.comparer_soumissions("EU", "LMDC")
+    again = mcp_server.comparer_soumissions("EU", "LMDC", appel=1)
     assert again["indication"] == "non_aligne"  # en cache, plus de texte à relire
     assert mcp_server.comparer_soumissions(acteurs=["EU", "LMDC"], dossier="gga")["comparees"]
     # Critère 8 (phase 3) : « contre tout l'appel » (b absent) et comparaison par acteurs lisent le cache ; ni appel
     # IA du serveur (json_call lève), ni erreur sans clé API.
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    call = mcp_server.comparer_soumissions("EU")
+    call = mcp_server.comparer_soumissions("EU", dossier="gga")
+    assert call["soumission"]["doc_id"] == eu
+    # b absent : le dossier restreint la soumission de `a` (revue, constat 1) ; document inconnu : erreur claire.
+    assert "dossier « ace »" in mcp_server.comparer_soumissions("EU", dossier="ace")["erreur"]
+    assert "not a known" in mcp_server.comparer_soumissions("99999", "LMDC")["erreur"]
+    assert mcp_server.comparer_soumissions(str(eu))["comparaisons"] == call["comparaisons"]  # doc_id : sujet fixé
+    assert mcp_server.comparer_soumissions(str(eu), "LMDC")["indication"] == "non_aligne"  # appel du document
     assert "erreur" not in call and not call.get("a_comparer")
     assert [(c["avec"]["doc_id"], c["indication"]) for c in call["comparaisons"]] == [(lm, "non_aligne")]
     assert "erreur" not in call["comparaisons"][0]

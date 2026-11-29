@@ -603,14 +603,17 @@ def comparer_soumissions(a: str | None = None, b: str | None = None, appel: int 
                          dossier: str | None = None, acteurs: list[str] | None = None,
                          qualifications: list[dict] | None = None, max_comparaisons: int = 6,
                          ctx: Context | None = None) -> dict[str, Any]:
-    """Compares two actors' written positions (official submissions), in two steps:
-    1. (a, b): picks their latest common call (or `appel`, or the item's via `dossier`) and returns both texts +
-       instructions; you qualify each point. Cached comparison → returned directly.
+    """Compares two actors' written positions (official submissions) ON A GIVEN SUBJECT, in two steps:
+    1. (a, b, dossier=<slug|alias> or appel=<id>) — subject REQUIRED: the latest call of that item both answered (or
+       that call); returns both texts + instructions; you qualify each point. Cached comparison → returned directly.
+       Without a subject, nothing is compared: you get `sujet_requis` with the calls and items they share — pick
+       the one matching the user's question, or ask the user.
     2. (a=<doc_id>, b=<doc_id>, qualifications=[…] as instructed): the server checks the quotes and computes the
        overall verdict by fixed rules.
-    a/b: actor ("EU", "LMDC", "AOSIS") or doc_id. A group without its own submission falls back to sub-groups and
-    members, then latest submissions (`repli`, `ecart_dates`: relay as is). b missing: `a` vs the other Parties of
-    the call. acteurs=[…] + dossier=: alignment matrix from the cache only. An analytical aid, not a judgement."""
+    a/b: actor ("EU", "LMDC", "AOSIS") or doc_id (a doc_id already fixes the call). A group without its own
+    submission falls back to sub-groups and members, then latest submissions on the item (`repli`, `ecart_dates`:
+    relay as is). b missing: `a` vs the other Parties of the call (subject required too). acteurs=[…] + dossier=:
+    alignment matrix from the cache only. An analytical aid, not a judgement."""
     from . import soumissions as sm
 
     conn = db.get()
@@ -631,8 +634,20 @@ def comparer_soumissions(a: str | None = None, b: str | None = None, appel: int 
             if not (str(a).isdigit() and str(b or "").isdigit()):
                 return {"erreur": "qualifications=… requires the doc_id of both submissions (a=…, b=…)"}
             return sm.score_client(conn, int(a), int(b), qualifications)
+        is_doc = [str(x).strip().isdigit() for x in (a, b) if x]
+        if not (slug or appel) and any(is_doc) and not all(is_doc):
+            # Un document et un nom d'acteur : le sujet est l'appel du document.
+            ref = a if is_doc[0] else b
+            it = sm.item_for_doc(conn, int(ref))
+            if not (it and it["call_id"]):
+                return {"erreur": f"document {ref} is not a known UNFCCC submission with a call"}
+            appel = it["call_id"]
+        if not (slug or appel or all(is_doc)):
+            # Jamais de comparaison sans sujet (décision du 29/11) : on propose les sujets communs.
+            return sm.topic_choices(conn, a, b)
         if not b:
-            return sm.compare_in_call(conn, sm.latest_doc(conn, a, appel), max_n=max(1, min(max_comparaisons, 10)))
+            return sm.compare_in_call(conn, sm.latest_doc(conn, a, appel, dossier=None if appel else slug),
+                                      max_n=max(1, min(max_comparaisons, 10)))
         from . import groupes as grp
 
         is_group = bool(grp.group_id(a) or grp.group_id(b))

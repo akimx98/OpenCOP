@@ -24,7 +24,7 @@ These are the rules the COP31 connector itself sends (same text, same version):
 7. Queries in UN English; 2–3 wordings if results are thin.
 8. Short, essentials first, in the user's language (quote in the original language).
 9. A group often submits via sub-groups or members: say so; flag distant dates.
-(COP31 instructions v0.3.4)
+(COP31 instructions v0.3.5)
 <!-- /rules -->
 
 In practice:
