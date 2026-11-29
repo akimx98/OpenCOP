@@ -1369,6 +1369,10 @@ def test_client_side_analysis_and_scoring(env, monkeypatch):
     none = mcp_server.comparer_soumissions("EU", "LMDC")
     assert "sujet_requis" in none and "a" not in none and "passages" not in str(none)
     assert [c["appel"] for c in none["appels_communs"]] == [1] and none["dossiers"][0]["dossier"] == "adaptation"
+    # Dossier non reconnu : l'erreur, plus les appels et dossiers communs (essai réel sur /ask, 29/11).
+    odd = mcp_server.comparer_soumissions("EU", "LMDC", dossier="some unknown roadmap")
+    assert "erreur" in odd and [c["appel"] for c in odd["appels_communs"]] == [1] and "a" not in odd
+    assert mcp_server._resolve_dossier("Baku Adaptation Roadmap")[0] == "adaptation"
     alone = mcp_server.comparer_soumissions("EU")
     assert "sujet_requis" in alone and [c["appel"] for c in alone["appels"]] == [1]
     step1 = mcp_server.comparer_soumissions("EU", "LMDC", dossier="gga")

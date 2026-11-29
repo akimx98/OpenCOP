@@ -58,6 +58,15 @@ l'outil qui mentionne encore l'étape 2 (paramètre absent du schéma) ; une com
 ≈ 0,27 $), cas courant en hausse, à mesurer avec le critère 5 ; un tour d'outils perdu si le total tombe pile à
 120 000.
 
+## Vérification en production
+
+Premier essai (8a79345, question « UE contre LMDC sur la feuille de route de Bakou ») : **échec**. Le modèle a passé
+`dossier="Baku adaptation roadmap"`, inconnu ; l'outil a renvoyé l'erreur et la liste des dossiers, le modèle n'a
+pas réessayé et a répondu « non trouvé » (0,02 $). Corrigé : alias `bar`, « baku adaptation roadmap », « feuille de
+route de bakou » pour `adaptation` ; dossier non reconnu → l'erreur plus les appels et dossiers communs
+(`topic_choices`) ; consigne de la démo : réessayer avec un slug listé, jamais « non trouvé » après un échec de
+résolution.
+
 ## Suites
 
 - `soumissions.client_text` ne filtre pas `access` (soumissions CCNUCC publiques : pas de fuite démontrée).

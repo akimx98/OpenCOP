@@ -622,6 +622,12 @@ def comparer_soumissions(a: str | None = None, b: str | None = None, appel: int 
         if dossier:
             slug, err = _resolve_dossier(dossier)
             if err:
+                if a and not acteurs:
+                    # Dossier non reconnu : on propose aussi les appels et dossiers communs aux acteurs.
+                    try:
+                        return {**err, **sm.topic_choices(conn, a, b)}
+                    except Exception:
+                        pass
                 return err
         if acteurs:
             if not slug:

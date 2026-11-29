@@ -31,7 +31,8 @@
   enjeu_en: "Follow-up of the first global stocktake and the gap between the 2035 NDCs submitted and a 1.5 °C pathway."
 - slug: adaptation
   nom: "Adaptation (objectif mondial GGA, plans nationaux)"
-  alias: [gga, adaptation, pna, nap, bam]
+  alias: [gga, adaptation, pna, nap, bam, bar, baku adaptation roadmap, baku adaptation road map,
+         feuille de route de bakou]
   cb: [Global goal on adaptation, Adaptation, National adaptation plans, Adaptation committee report, Adaptation Fund]
   requete: "global goal on adaptation, objectif mondial en matière d'adaptation, GGA indicators, national adaptation plans, adaptation finance"
   enjeu: "Les indicateurs de l'objectif mondial d'adaptation et l'argent pour s'adapter, priorité des pays vulnérables."
