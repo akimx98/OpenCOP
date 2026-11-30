@@ -1469,6 +1469,7 @@ def test_digest_and_whats_new_on_my_topics(env):
 
 def test_plan_calendar_and_contact(env, monkeypatch):
     import json as _json
+    import time
 
     from starlette.applications import Starlette
     from starlette.testclient import TestClient
@@ -1505,10 +1506,18 @@ def test_plan_calendar_and_contact(env, monkeypatch):
     monkeypatch.setattr(mailout, "send", lambda to, subject, text, **kw: outbox.append((to, kw.get("reply_to"))) or True)
     monkeypatch.setattr(config, "CONTACT_EMAIL", "owner@example.org")
     assert "owner@example.org" not in client.get("/contact").text
-    assert "too short" in client.post("/contact", data={"email": "a@b.org", "message": "hi"}).text
-    client.post("/contact", data={"email": "a@b.org", "message": "x" * 20, "website": "spam"})
+    tok = web._contact_token(time.time() - 10)   # page affichée il y a 10 s
+    assert "too short" in client.post("/contact", data={"email": "a@b.org", "message": "hi", "t": tok}).text
+    client.post("/contact", data={"email": "a@b.org", "message": "x" * 20, "website": "spam", "t": tok})
+    # anti-robot : sans jeton, jeton falsifié, posté en moins de 3 s ou vieux de plus d'un jour → refusé
+    for bad in ("", "123.abc", web._contact_token(time.time()), web._contact_token(time.time() - 90000),
+                tok.split(".")[0] + ".0" * 16):
+        assert "could not be verified" in client.post("/contact", data={"email": "a@b.org",
+                                                                        "message": "x" * 20, "t": bad}).text
     assert not outbox
-    assert "Message sent" in client.post("/contact", data={"email": "a@b.org", "message": "A source to add, please."}).text
+    assert 'data-t="' in client.get("/contact").text
+    assert "Message sent" in client.post("/contact", data={"email": "a@b.org", "message": "A source to add, please.",
+                                                           "t": tok}).text
     assert outbox == [("owner@example.org", "a@b.org")]
 
 

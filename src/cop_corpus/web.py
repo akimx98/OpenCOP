@@ -620,6 +620,20 @@ def how_page(request: Request):
 _contact_hits: dict[str, list[float]] = {}
 
 
+def _contact_token(now: float) -> str:
+    """Jeton anti-robot du formulaire de contact : heure d'affichage signée. La page ne le recopie dans le
+    formulaire qu'au premier clic ou à la première frappe (les robots mesurés postent sans exécuter de script)."""
+    ts = str(int(now))
+    return f"{ts}.{auth._sign('contact:' + ts)}"
+
+
+def _contact_token_ok(token: str, now: float) -> bool:
+    """Jeton signé, affiché il y a au moins 3 s (un humain n'écrit pas plus vite) et au plus 1 jour."""
+    ts, _, sig = (token or "").partition(".")
+    return (ts.isdigit() and hmac.compare_digest(auth._sign("contact:" + ts), sig)
+            and 3 <= now - int(ts) <= 86400)
+
+
 @body_first
 def contact_page(request: Request):
     """Contact : formulaire court ; le message part par e-mail vers COP_CONTACT_EMAIL (adresse jamais affichée)."""
@@ -640,6 +654,9 @@ def contact_page(request: Request):
         reply = (form.get("email") or (user or {}).get("email") or "").strip()
         if form.get("website"):  # champ piège : un robot
             sent = True
+        elif not _contact_token_ok(form.get("t") or "", now):  # robot, ou page sans script
+            error = T("Le message n'a pas pu être vérifié : rechargez la page et réessayez (JavaScript doit être activé).",
+                      "Your message could not be verified: reload the page and try again (JavaScript must be enabled).")
         elif len(recent) >= 5:
             error = T("Trop de messages envoyés : réessayez plus tard.", "Too many messages: try again later.")
         elif len(message) < 10:
@@ -657,7 +674,8 @@ def contact_page(request: Request):
             sent = ok or None
             if not ok:
                 error = T("L'envoi a échoué : réessayez dans un moment.", "Sending failed: please try again in a moment.")
-    return render(request, "contact.html", user=user, sent=sent, error=error, form=form)
+    return render(request, "contact.html", user=user, sent=sent, error=error, form=form,
+                  token=_contact_token(time.time()))
 
 
 # --- connecter un LLM ---------------------------------------------------------------------------------------------
