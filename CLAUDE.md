@@ -41,6 +41,8 @@ ne peut pas trancher : lui présenter un choix par son effet pour l'utilisateur,
 
 **Claude décide et fait sans demander, puis rend compte :**
 - choix techniques, architecture, back, implémentation du front (à textes et parcours validés), nettoyage ;
+- messages d'erreur ou de refus qu'amène une correction technique (anti-robot, limite, panne), vus seulement
+  en cas d'échec : factuels, bilingues, dans le ton du site, cités dans le compte rendu (accord du 30/11/2026) ;
 - mise en production par `scripts/ship.sh` quand : tests verts, revue verte pour une M/L, contrôles de `ship.sh`
   passés ; vérifications de la note faites après coup ; `ship.sh --rollback` au moindre doute ;
 - en incident, les mitigations réversibles en production (redémarrer un conteneur, passer un document en erreur,
