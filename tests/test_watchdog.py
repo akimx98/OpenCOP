@@ -279,3 +279,16 @@ def test_memoire_sans_limite_ou_sans_swap(tmp_path):
     assert watchdog._cgroup_memory(_cgroup(tmp_path / "a", "anon 10\n", mx="max")) is None
     assert watchdog._cgroup_memory(_cgroup(tmp_path / "b", "anon 10\n", swap=None)) == (10, 734003200)
     assert watchdog._cgroup_memory(tmp_path / "absent") is None
+
+
+def test_memoire_cgroup_v1_et_valeur_illisible(tmp_path):
+    from cop_corpus import watchdog
+
+    v1 = tmp_path / "memory"
+    v1.mkdir()
+    (v1 / "memory.usage_in_bytes").write_text("500\n")
+    (v1 / "memory.limit_in_bytes").write_text("1000\n")
+    (v1 / "memory.stat").write_text("total_inactive_file 100\n")
+    assert watchdog._cgroup_memory(tmp_path) == (400, 1000)
+    (tmp_path / "v2").mkdir()
+    assert watchdog._cgroup_memory(_cgroup(tmp_path / "v2", "anon 10\n", mx="n/a")) is None   # jamais d'exception

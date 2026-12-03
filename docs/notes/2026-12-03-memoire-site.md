@@ -64,3 +64,7 @@ sémantique en production, anon + swap du site à +24 h et +72 h (surveillance q
 Retour arrière : `scripts/ship.sh --rollback`.
 
 ## Revue
+
+Tour 1 (`reviewer`, Sonnet) : déployable, aucun bloquant ; critères 1 à 5 conformes. Non bloquants appliqués :
+`int(memory.max)` dans le `try` (jamais d'exception), test cgroup v1, limite de la mesure (noyau, shmem non comptés)
+écrite dans la docstring, pièges promus dans PITFALLS (Mémoire).

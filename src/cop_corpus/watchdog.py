@@ -171,34 +171,36 @@ def _cgroup_memory(base: Path = Path("/sys/fs/cgroup")) -> tuple[int, int] | Non
     cgroup v2 : mémoire anonyme + swap du conteneur (`memory.stat` anon, `memory.swap.current`). Le cache de fichiers,
     actif ou non, est récupérable : le compter donnait de fausses alertes (worker à 129 Mo d'anon signalé à 94 %, #35) ;
     le swap compte : un site à 533 Mo d'anon + 143 Mo en swap pour 700 est bien au plafond (#34).
+    Ni la mémoire du noyau (tables de pages, slab) ni le shmem ne sont comptés : quelques Mo pour 600–700 de plafond.
     cgroup v1 (repli) : utilisation moins le cache inactif, comme avant."""
     try:
         mx = (base / "memory.max").read_text().strip()
         stat = dict(line.split() for line in (base / "memory.stat").read_text().splitlines())
         anon = int(stat["anon"])
+        limit = 1 << 62 if mx == "max" else int(mx)
     except (OSError, ValueError, KeyError):
         pass
     else:
-        if mx == "max" or int(mx) >= 1 << 60:
+        if limit >= 1 << 60:
             return None
         try:
             anon += int((base / "memory.swap.current").read_text())
         except (OSError, ValueError):
             pass   # swap non compté par le noyau : anon seul
-        return anon, int(mx)
+        return anon, limit
     try:
         cur = int((base / "memory/memory.usage_in_bytes").read_text())
-        mx = (base / "memory/memory.limit_in_bytes").read_text().strip()
+        limit = int((base / "memory/memory.limit_in_bytes").read_text())
     except (OSError, ValueError):
         return None
-    if int(mx) >= 1 << 60:
+    if limit >= 1 << 60:
         return None
     try:
         stat = dict(line.split() for line in (base / "memory/memory.stat").read_text().splitlines())
         cur -= int(stat.get("total_inactive_file", 0))
     except (OSError, ValueError):
         pass
-    return cur, int(mx)
+    return cur, limit
 
 
 def _failed_result(text: str | None) -> bool:

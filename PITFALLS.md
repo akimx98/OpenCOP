@@ -55,6 +55,12 @@ incident ou chaque constat bloquant de revue ; on n'en retire que si le code ren
   s'additionnent sans jamais redescendre (worker 90 → 357 Mo en 32 h, #33). → Après un tour lourd du worker :
   `memoire.rendre(nom)` ; arènes limitées à 2 au démarrage (`memoire.limiter_arenes`). Mesurer un gain par `anon`
   avant/après le trim, pas par la taille des caches.
+- **Un gros tableau temporaire par requête, dans un pool de fils, ne redescend jamais.** `embed.search` convertissait
+  chaque bloc en float32 (16 Mo alloués par recherche) : site + 205 Mo en 180 recherches sur 12 fils, et
+  `malloc_trim` n'en rendait que 23 (mesuré le 03/12, #34). → Tampon réutilisé (au plus un par appel simultané),
+  rien d'alloué à la taille du corpus par requête ; mesurer par un rejeu en conteneur jetable avant de choisir.
+- **Mesurer la pression mémoire d'un conteneur = anon + swap**, pas `memory.current − inactive_file` : le cache de
+  fichiers actif est récupérable (fausses alertes worker, #35) et le swap est le vrai signe d'un plafond atteint.
 
 ## Boucle d'événements du site
 
