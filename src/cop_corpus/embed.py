@@ -160,6 +160,18 @@ def _snapshot() -> list[tuple[np.ndarray, np.ndarray]]:
 
 SEARCH_CONCURRENCY = 2      # produits vectoriels simultanés dans un processus
 _search_slots = threading.BoundedSemaphore(SEARCH_CONCURRENCY)
+# Tampons float32 d'un bloc (16 Mo), réutilisés d'une recherche à l'autre : au plus SEARCH_CONCURRENCY, gardés à vie.
+# Une conversion allouée à chaque recherche laissait 16 Mo et plus dans l'arène glibc de chaque fil, non rendus même par
+# malloc_trim : site + 205 Mo en 180 recherches sur 12 fils (mesuré le 03/12, #34, note 2026-12-03-memoire-site).
+_bufs: list[np.ndarray] = []
+_bufs_lock = threading.Lock()
+
+
+def _block_scores(mat: np.ndarray, q: np.ndarray, buf: np.ndarray) -> np.ndarray:
+    """Scores d'un bloc float16 : copie dans le tampon float32 réutilisé, puis produit (n floats, 32 Ko au plus)."""
+    view = buf[:len(mat)]
+    np.copyto(view, mat)
+    return view @ q
 
 
 @functools.lru_cache(maxsize=512)
@@ -179,15 +191,26 @@ def search(conn, query: str, k: int = 100) -> list[tuple[int, float]]:
     if not blocks:
         return []
     q = _encode_query(query)                    # appel réseau (ou cache) : hors du sémaphore
-    # numpy n'a pas de produit matriciel float16 rapide : conversion float32 bloc par bloc (16 Mo). Les pages
-    # tournent dans des fils : au plus SEARCH_CONCURRENCY produits à la fois, pour borner la mémoire du site.
-    scores = np.empty(sum(len(m) for m, _ in blocks), dtype=np.float32)
+    # numpy n'a pas de produit matriciel float16 rapide : conversion float32 bloc par bloc, dans un tampon réutilisé.
+    # Seuls les k meilleurs de chaque bloc sont gardés : aucune allocation à la taille du corpus par recherche.
+    cand_s, cand_i = [], []
+    dim = blocks[0][0].shape[1]
     with _search_slots:
-        i = 0
-        for mat, _ in blocks:
-            scores[i:i + len(mat)] = mat.astype(np.float32) @ q
-            i += len(mat)
-    ids = np.concatenate([b for _, b in blocks])
+        with _bufs_lock:
+            buf = _bufs.pop() if _bufs else None
+        if buf is None or buf.shape != (BLOCK, dim):
+            buf = np.empty((BLOCK, dim), dtype=np.float32)
+        try:
+            for mat, ids in blocks:
+                s = _block_scores(mat, q, buf)
+                kk = min(k, len(s))
+                top = np.argpartition(-s, kk - 1)[:kk]
+                cand_s.append(s[top])
+                cand_i.append(ids[top])
+        finally:
+            with _bufs_lock:
+                _bufs.append(buf)
+    scores, ids = np.concatenate(cand_s), np.concatenate(cand_i)
     k = min(k, len(scores))
     top = np.argpartition(-scores, k - 1)[:k]
     top = top[np.argsort(-scores[top])]

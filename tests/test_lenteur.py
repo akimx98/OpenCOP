@@ -330,11 +330,17 @@ def test_produit_vectoriel_par_blocs(env, monkeypatch):
     monkeypatch.setitem(embed._cache, "blocks", [(mat[i:i + embed.BLOCK], ids[i:i + embed.BLOCK])
                                                 for i in range(0, n, embed.BLOCK)])
     monkeypatch.setitem(embed._cache, "n", n)
+    monkeypatch.setattr(embed, "_bufs", [])
     got = embed.search(None, "x", k=20)
     ref = mat.astype(np.float32) @ q
     top = np.argsort(-ref)[:20]
     assert [pid for pid, _ in got] == [int(i) + 1000 for i in top]
     assert embed._search_slots._value == embed.SEARCH_CONCURRENCY   # sémaphore rendu
+    assert len(embed._bufs) >= 1 and all(b.shape == (embed.BLOCK, 8) for b in embed._bufs)   # tampon rendu
+    n_bufs = len(embed._bufs)
+    for _ in range(5):
+        embed.search(None, "x", k=20)
+    assert len(embed._bufs) == n_bufs   # réutilisé, pas réalloué à chaque recherche
 
 
 def test_produit_vectoriel_deux_a_la_fois_au_plus(env, monkeypatch):
@@ -343,26 +349,24 @@ def test_produit_vectoriel_deux_a_la_fois_au_plus(env, monkeypatch):
     state = {"now": 0, "peak": 0}
     guard = threading.Lock()
 
-    class SlowMat:   # chaque bloc converti « dure » 50 ms : on compte les produits simultanés
-        def __len__(self):
-            return embed.BLOCK
+    real = embed._block_scores
 
-        def __getitem__(self, sl):   # vue des lignes remplies (_snapshot)
-            return self
+    def slow(mat, q, buf):   # chaque bloc « dure » 50 ms : on compte les produits simultanés
+        with guard:
+            state["now"] += 1
+            state["peak"] = max(state["peak"], state["now"])
+        time.sleep(0.05)
+        with guard:
+            state["now"] -= 1
+        return real(mat, q, buf)
 
-        def astype(self, dtype):
-            with guard:
-                state["now"] += 1
-                state["peak"] = max(state["peak"], state["now"])
-            time.sleep(0.05)
-            with guard:
-                state["now"] -= 1
-            return np.ones((embed.BLOCK, 4), dtype=np.float32)
-
+    monkeypatch.setattr(embed, "_block_scores", slow)
+    monkeypatch.setattr(embed, "_bufs", [])
     monkeypatch.setattr(embed, "enabled", lambda: True)
     monkeypatch.setattr(embed, "_refresh", lambda conn: None)
     monkeypatch.setattr(embed, "encode", lambda texts: np.ones((1, 4), dtype=np.float32))
-    monkeypatch.setitem(embed._cache, "blocks", [(SlowMat(), np.arange(embed.BLOCK, dtype=np.int64)) for _ in range(2)])
+    mat = np.ones((embed.BLOCK, 4), dtype=np.float16)
+    monkeypatch.setitem(embed._cache, "blocks", [(mat, np.arange(embed.BLOCK, dtype=np.int64)) for _ in range(2)])
     monkeypatch.setitem(embed._cache, "n", embed.BLOCK * 2)
     threads = [threading.Thread(target=embed.search, args=(None, "x", 5)) for _ in range(5)]
     for t in threads:
@@ -370,6 +374,7 @@ def test_produit_vectoriel_deux_a_la_fois_au_plus(env, monkeypatch):
     for t in threads:
         t.join(10)
     assert state["peak"] == embed.SEARCH_CONCURRENCY
+    assert len(embed._bufs) <= embed.SEARCH_CONCURRENCY   # jamais plus de tampons que de produits simultanés
 
 
 # --- critères 13 et 14 (revue, tour 1) ------------------------------------------------------------------------------

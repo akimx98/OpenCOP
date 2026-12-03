@@ -165,26 +165,40 @@ def process_stopping(process: str, conn=None) -> None:
 
 # --- invariants -------------------------------------------------------------------------------------------------------
 
-def _cgroup_memory() -> tuple[int, int] | None:
-    """(utilisée hors cache récupérable, limite) du conteneur ; cgroup v2, sinon v1 ; None sans limite connue."""
-    for cur_f, max_f, stat_f, inactive in (
-            ("memory.current", "memory.max", "memory.stat", "inactive_file"),
-            ("memory/memory.usage_in_bytes", "memory/memory.limit_in_bytes", "memory/memory.stat", "total_inactive_file")):
-        base = Path("/sys/fs/cgroup")
-        try:
-            cur = int((base / cur_f).read_text())
-            mx = (base / max_f).read_text().strip()
-        except (OSError, ValueError):
-            continue
+def _cgroup_memory(base: Path = Path("/sys/fs/cgroup")) -> tuple[int, int] | None:
+    """(mémoire des processus, limite) du conteneur ; None sans limite connue.
+
+    cgroup v2 : mémoire anonyme + swap du conteneur (`memory.stat` anon, `memory.swap.current`). Le cache de fichiers,
+    actif ou non, est récupérable : le compter donnait de fausses alertes (worker à 129 Mo d'anon signalé à 94 %, #35) ;
+    le swap compte : un site à 533 Mo d'anon + 143 Mo en swap pour 700 est bien au plafond (#34).
+    cgroup v1 (repli) : utilisation moins le cache inactif, comme avant."""
+    try:
+        mx = (base / "memory.max").read_text().strip()
+        stat = dict(line.split() for line in (base / "memory.stat").read_text().splitlines())
+        anon = int(stat["anon"])
+    except (OSError, ValueError, KeyError):
+        pass
+    else:
         if mx == "max" or int(mx) >= 1 << 60:
             return None
         try:
-            stat = dict(line.split() for line in (base / stat_f).read_text().splitlines())
-            cur -= int(stat.get(inactive, 0))   # cache de fichiers récupérable : pas une pression mémoire
+            anon += int((base / "memory.swap.current").read_text())
         except (OSError, ValueError):
-            pass
-        return cur, int(mx)
-    return None
+            pass   # swap non compté par le noyau : anon seul
+        return anon, int(mx)
+    try:
+        cur = int((base / "memory/memory.usage_in_bytes").read_text())
+        mx = (base / "memory/memory.limit_in_bytes").read_text().strip()
+    except (OSError, ValueError):
+        return None
+    if int(mx) >= 1 << 60:
+        return None
+    try:
+        stat = dict(line.split() for line in (base / "memory/memory.stat").read_text().splitlines())
+        cur -= int(stat.get("total_inactive_file", 0))
+    except (OSError, ValueError):
+        pass
+    return cur, int(mx)
 
 
 def _failed_result(text: str | None) -> bool:

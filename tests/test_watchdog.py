@@ -240,3 +240,42 @@ def test_exception_d_indexation_ne_compte_pas_comme_tentative(env, monkeypatch):
             pass
     assert not (ingest._attempts_dir() / "78").exists()
     assert env.execute("SELECT status FROM documents WHERE id=78").fetchone()[0] == "pending"
+
+
+def _cgroup(tmp_path, stat: str, mx: str = "734003200", swap: str | None = "0"):
+    (tmp_path / "memory.max").write_text(mx + "\n")
+    (tmp_path / "memory.stat").write_text(stat)
+    if swap is not None:
+        (tmp_path / "memory.swap.current").write_text(swap + "\n")
+    return tmp_path
+
+
+def test_memoire_cache_de_fichiers_non_compte(tmp_path):
+    """#35 : worker à 129 Mo d'anon et 457 Mo de cache de fichiers actif : pas une pression mémoire."""
+    from cop_corpus import watchdog
+
+    mo = 1 << 20
+    base = _cgroup(tmp_path, f"anon {129 * mo}\nfile {457 * mo}\nactive_file {400 * mo}\ninactive_file {57 * mo}\n",
+                   mx=str(600 * mo), swap=str(14 * mo))
+    assert watchdog._cgroup_memory(base) == (143 * mo, 600 * mo)
+
+
+def test_memoire_swap_compte(tmp_path):
+    """#34 : site à 533 Mo d'anon + 143 Mo en swap pour 700 : au plafond, alerte."""
+    from cop_corpus import watchdog
+
+    mo = 1 << 20
+    base = _cgroup(tmp_path, f"anon {533 * mo}\nfile {159 * mo}\ninactive_file {150 * mo}\n", mx=str(700 * mo),
+                   swap=str(143 * mo))
+    used, mx = watchdog._cgroup_memory(base)
+    assert used == 676 * mo and used > watchdog.MEM_RATIO * mx
+
+
+def test_memoire_sans_limite_ou_sans_swap(tmp_path):
+    from cop_corpus import watchdog
+
+    for d in ("a", "b"):
+        (tmp_path / d).mkdir()
+    assert watchdog._cgroup_memory(_cgroup(tmp_path / "a", "anon 10\n", mx="max")) is None
+    assert watchdog._cgroup_memory(_cgroup(tmp_path / "b", "anon 10\n", swap=None)) == (10, 734003200)
+    assert watchdog._cgroup_memory(tmp_path / "absent") is None
