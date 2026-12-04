@@ -74,6 +74,14 @@ def create_user(conn: sqlite3.Connection, email: str, name: str = "", admin: boo
                 restricted: bool = True, verified: bool = False) -> tuple[int, str]:
     """`verified` : adresse dont quelqu'un se porte garant (compte créé par un administrateur ou en ligne de
     commande) ; les inscriptions en libre-service restent à prouver par un code e-mail."""
+    uid, token = _insert_user(conn, email, name, admin, restricted, verified)
+    conn.commit()
+    return uid, token
+
+
+def _insert_user(conn: sqlite3.Connection, email: str, name: str, admin: bool, restricted: bool,
+                 verified: bool) -> tuple[int, str]:
+    """INSERT du compte sans valider : l'appelant valide (create_user) ou l'inclut dans sa transaction (signup)."""
     token = secrets.token_urlsafe(24)
     code = secrets.token_hex(4)
     cur = conn.execute(
@@ -83,7 +91,6 @@ def create_user(conn: sqlite3.Connection, email: str, name: str = "", admin: boo
     )
     if verified:
         conn.execute("UPDATE users SET email_verified_at=? WHERE id=?", (db.now(), cur.lastrowid))
-    conn.commit()
     return cur.lastrowid, token
 
 
@@ -131,9 +138,14 @@ def _scrypt(password: str, salt: bytes) -> bytes:
     return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
 
 
-def set_password(conn: sqlite3.Connection, user_id: int, password: str) -> None:
+def _password_value(password: str) -> str:
+    """Valeur stockée (scrypt, lent) : calculée hors de toute transaction."""
     salt = secrets.token_bytes(16)
-    value = f"scrypt${salt.hex()}${_scrypt(password, salt).hex()}"
+    return f"scrypt${salt.hex()}${_scrypt(password, salt).hex()}"
+
+
+def set_password(conn: sqlite3.Connection, user_id: int, password: str) -> None:
+    value = _password_value(password)
     conn.execute("UPDATE users SET password_hash=? WHERE id=?", (value, user_id))
     conn.commit()
 
@@ -480,19 +492,20 @@ def signup(conn: sqlite3.Connection, code: str, email: str, organisation: str = 
         return None, None, "exists"
     if not invited:
         hit(key)
-    try:
-        uid, token = create_user(conn, email, "", admin=False, restricted=False)
-    except sqlite3.IntegrityError:   # adresse créée entre-temps par un autre processus (users.email UNIQUE)
-        conn.rollback()
-        return None, None, "exists"
     from .usage import PROFILE_KEYS
 
-    conn.execute("UPDATE users SET organisation=?, source=?, lang=?, profil=? WHERE id=?",
-                 (organisation or None, "invitation" if invited else "inscription",
-                  lang if lang in ("en", "fr") else None, profil if profil in PROFILE_KEYS else None, uid))
-    conn.commit()
-    if not invited:
-        set_password(conn, uid, password)
+    pw = None if invited else _password_value(password)   # scrypt avant d'ouvrir la transaction
+    # Compte, profil et mot de passe en une seule transaction : un échec n'écrit rien (jamais de compte sans
+    # mot de passe ni source, #27). `with conn` valide ou annule.
+    try:
+        with conn:
+            uid, token = _insert_user(conn, email, "", admin=False, restricted=False, verified=False)
+            conn.execute("UPDATE users SET organisation=?, source=?, lang=?, profil=?, password_hash=? WHERE id=?",
+                         (organisation or None, "invitation" if invited else "inscription",
+                          lang if lang in ("en", "fr") else None, profil if profil in PROFILE_KEYS else None,
+                          pw, uid))
+    except sqlite3.IntegrityError:   # adresse créée entre-temps par un autre processus (users.email UNIQUE)
+        return None, None, "exists"
     return by_id(conn, uid), token, None
 
 

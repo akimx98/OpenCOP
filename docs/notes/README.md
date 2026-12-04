@@ -28,3 +28,4 @@
 | [2026-11-29 — comparer_soumissions : jamais sans sujet](2026-11-29-comparer-soumissions-sujet.md) | livré (29/11) | `mcp_server.py` (`comparer_soumissions`), `soumissions.py` (`topic_choices`, `latest_doc`), `clients/*`, skill `eu-position` | — |
 | [2026-11-29 — /ask : comparaison de soumissions, coupe des réponses d'outils relevée](2026-11-29-ask-comparaison-plafond.md) | livré (29/11) | `demo.py` (`TOOLS`, `HIDDEN`, `MAX_TOOL_CHARS`, `MAX_TOOL_TOTAL`, `_demo_compare`) | — |
 | [2026-12-03 — Mémoire du site : recherche sémantique sans allocation ; mesure du chien de garde](2026-12-03-memoire-site.md) | livré (03/12) ; vérif. 24 h / 72 h | `embed.py` (`search`, `_block_scores`), `watchdog.py` (`_cgroup_memory`) | #34, #35 |
+| [2026-12-04 — Inscription : compte, profil et mot de passe en une seule transaction](2026-12-04-inscription-une-transaction.md) | livré (04/12) | `auth.py` (`signup`, `create_user`, `_insert_user`, `set_password`, `_password_value`) | #27 |

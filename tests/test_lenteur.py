@@ -467,12 +467,49 @@ def test_inscription_adresse_creee_ailleurs(env, monkeypatch):
     from cop_corpus import auth
 
     auth.set_open_signup(env, open_=True)
-    real = auth.create_user
+    real = auth._insert_user
 
-    def create(conn, email, *a, **k):
-        real(conn, email, "Ailleurs")             # l'autre processus gagne la course
+    def insert(conn, email, *a, **k):
+        real(conn, email, "Ailleurs", False, True, False)   # l'autre processus gagne la course
         return real(conn, email, *a, **k)
 
-    monkeypatch.setattr(auth, "create_user", create)
+    monkeypatch.setattr(auth, "_insert_user", insert)
     _, _, err = auth.signup(env, "", "ailleurs@example.org", "", "motdepasse-long", "8.8.8.8")
     assert err == "exists" and not env.in_transaction
+
+
+def test_inscription_echec_n_ecrit_rien(env):
+    """Échec après l'INSERT du compte (verrou, arrêt) : ni compte sans mot de passe ni transaction ouverte (#27)."""
+    import sqlite3
+
+    import pytest
+
+    from cop_corpus import auth
+
+    class Panne:                                   # la connexion lève sur l'écriture du profil et du mot de passe
+        def __init__(self, conn):
+            self.conn = conn
+
+        def execute(self, sql, *a, **k):
+            if sql.startswith("UPDATE users SET organisation"):
+                raise sqlite3.OperationalError("database is locked")
+            return self.conn.execute(sql, *a, **k)
+
+        def __enter__(self):
+            return self.conn.__enter__()
+
+        def __exit__(self, *exc):
+            return self.conn.__exit__(*exc)
+
+        def __getattr__(self, name):
+            return getattr(self.conn, name)
+
+    auth.set_open_signup(env, open_=True)
+    for code in ("", auth.invite_settings(env)["code"]):   # inscription libre, puis sur invitation
+        with pytest.raises(sqlite3.OperationalError):
+            auth.signup(Panne(env), code, "panne@example.org", "", "motdepasse-long", "7.7.7.7")
+        assert not env.in_transaction
+        assert env.execute("SELECT COUNT(*) FROM users WHERE email='panne@example.org'").fetchone()[0] == 0
+    user, _, err = auth.signup(env, "", "panne@example.org", "", "motdepasse-long", "7.7.7.7")
+    assert err is None and user["source"] == "inscription"
+    assert env.execute("SELECT password_hash FROM users WHERE id=?", (user["id"],)).fetchone()[0].startswith("scrypt$")
