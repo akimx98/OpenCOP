@@ -154,8 +154,55 @@ def test_worker_limite_les_arenes_avant_les_fils():
     assert src.index("memoire.limiter_arenes(2)") < src.index("threading.Thread(")
 
 
-# --- critère 5 : rien pour le site -----------------------------------------------------------------------------------
+# --- critère 5 (29/11), revu le 07/12 : le site ne règle sa mémoire qu'au démarrage, jamais dans une requête --------
 
 def test_site_n_appelle_pas_memoire():
-    for name in ("server.py", "web.py", "web_live.py", "mcp_server.py"):
+    for name in ("web.py", "web_live.py", "mcp_server.py"):
         assert "memoire" not in (SRC / name).read_text(encoding="utf-8"), name
+    src = (SRC / "server.py").read_text(encoding="utf-8")
+    assert "memoire" not in src[:src.index("def run(")], "server.py : memoire seulement dans run()"
+
+
+# --- site (note 2026-12-07-memoire-site-allocateur) ----------------------------------------------------------------
+
+def test_regler_site_arenes_et_seuils_fixes(monkeypatch):
+    """Critère 1 : 2 arènes, seuils mmap et trim fixés (le seuil dynamique de glibc est ainsi désactivé)."""
+    from cop_corpus import memoire
+
+    lib = FausseLibc()
+    monkeypatch.setattr(memoire, "_libc", lib)
+    memoire.regler_site()
+    assert lib.opts == [(memoire.M_ARENA_MAX, 2), (memoire.M_MMAP_THRESHOLD, 131072),
+                        (memoire.M_TRIM_THRESHOLD, 131072)]
+    monkeypatch.setattr(memoire, "_libc", False)
+    memoire.regler_site()   # sans glibc : rien, jamais d'exception
+
+
+def test_rendre_periodiquement_survit_aux_erreurs(monkeypatch):
+    """Critère 2 : le fil rend la mémoire à chaque période, même après une erreur, et s'arrête sur demande."""
+    from cop_corpus import memoire
+
+    appels, fait = [], threading.Event()
+
+    def rendre(nom):
+        appels.append(nom)
+        if len(appels) == 1:
+            raise RuntimeError("trim")
+        if len(appels) >= 3:
+            fait.set()
+
+    monkeypatch.setattr(memoire, "rendre", rendre)
+    stop = threading.Event()
+    t = memoire.rendre_periodiquement("site", every=0.01, stop=stop)
+    assert fait.wait(2) and t.daemon and t.name == "memoire"
+    stop.set()
+    t.join(2)
+    assert not t.is_alive() and set(appels) == {"site"}
+
+
+def test_site_regle_avant_les_fils():
+    """Critère 1 : `server.run` règle l'allocateur avant de lancer le moindre fil (watchdog, uvicorn)."""
+    src = (SRC / "server.py").read_text()
+    run = src[src.index("def run("):]
+    assert run.index("memoire.regler_site()") < run.index("memoire.rendre_periodiquement(")
+    assert run.index("memoire.rendre_periodiquement(") < run.index("watchdog.start_thread(")

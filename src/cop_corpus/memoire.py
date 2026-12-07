@@ -1,4 +1,5 @@
-"""Mémoire du worker : rendre au système ce que glibc garde après un pic (note docs/notes/2026-11-29-memoire-worker.md).
+"""Mémoire du worker et du site : rendre au système ce que glibc garde après un pic (notes
+docs/notes/2026-11-29-memoire-worker.md et 2026-12-07-memoire-site-allocateur.md).
 
 glibc garde la mémoire libérée dans ses arènes (une par fil, jusqu'à 8 par processeur) au lieu de la rendre : un tour
 de frises monte la mémoire anonyme de 27 à 103 Mo, et après le vidage des caches elle reste à 98–103 Mo ;
@@ -10,10 +11,12 @@ from __future__ import annotations
 
 import ctypes
 import sys
+import threading
+import time
 from pathlib import Path
 
 GAIN_MIN_MO = 5        # gain en dessous duquel `rendre` n'écrit rien dans le journal
-M_ARENA_MAX = -8       # constante de mallopt (malloc.h)
+M_TRIM_THRESHOLD, M_MMAP_THRESHOLD, M_ARENA_MAX = -1, -3, -8   # constantes de mallopt (malloc.h)
 _STAT = Path("/sys/fs/cgroup/memory.stat")
 _libc = None
 
@@ -67,3 +70,36 @@ def limiter_arenes(n: int = 2) -> None:
             lib.mallopt(M_ARENA_MAX, n)
         except Exception:  # noqa: BLE001
             pass
+
+
+def regler_site(arenes: int = 2, seuil: int = 128 * 1024) -> None:
+    """Allocateur du site : `arenes` arènes au plus, et seuils mmap / trim FIXES à `seuil` octets. Par défaut, glibc
+    relève son seuil mmap après chaque gros bloc libéré : les gros blocs suivants (pages, lignes SQLite) restent
+    ensuite dans les arènes des 12 fils et y laissent des trous jamais rendus. Rejeu de 130 000 pages réelles :
+    268 → 233 Mo (−13 %). À appeler avant le démarrage des fils (les arènes déjà créées restent)."""
+    lib = _glibc()
+    if lib:
+        for param, valeur in ((M_ARENA_MAX, arenes), (M_MMAP_THRESHOLD, seuil), (M_TRIM_THRESHOLD, seuil)):
+            try:
+                lib.mallopt(param, valeur)
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def rendre_periodiquement(nom: str, every: float = 600, stop: threading.Event | None = None) -> threading.Thread:
+    """Fil qui appelle `rendre(nom)` toutes les `every` secondes (site : pas de « fin de tour » où le faire).
+    Ne s'arrête jamais sur une erreur."""
+    def boucle():
+        while not (stop and stop.is_set()):
+            if stop:
+                stop.wait(every)
+            else:
+                time.sleep(every)
+            try:
+                rendre(nom)
+            except Exception:  # noqa: BLE001
+                pass
+
+    t = threading.Thread(target=boucle, daemon=True, name="memoire")
+    t.start()
+    return t

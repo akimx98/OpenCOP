@@ -271,6 +271,18 @@ def test_memoire_swap_compte(tmp_path):
     assert used == 676 * mo and used > watchdog.MEM_RATIO * mx
 
 
+def test_memoire_swap_relu_compte_une_fois(tmp_path):
+    """07/12 : 539 Mo d'anon, 205 Mo de swap dont 124 Mo relus en mémoire (swapcached, aussi dans anon) : 620 Mo."""
+    from cop_corpus import watchdog
+
+    mo = 1 << 20
+    base = _cgroup(tmp_path, f"anon {539 * mo}\nfile {150 * mo}\nswapcached {124 * mo}\n", mx=str(700 * mo),
+                   swap=str(205 * mo))
+    assert watchdog._cgroup_memory(base) == (620 * mo, 700 * mo)
+    base = _cgroup(tmp_path, f"anon {100 * mo}\nswapcached {9 * mo}\n", mx=str(700 * mo), swap=str(5 * mo))
+    assert watchdog._cgroup_memory(base) == (100 * mo, 700 * mo)   # jamais négatif
+
+
 def test_memoire_sans_limite_ou_sans_swap(tmp_path):
     from cop_corpus import watchdog
 

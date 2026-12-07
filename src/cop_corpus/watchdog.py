@@ -170,7 +170,9 @@ def _cgroup_memory(base: Path = Path("/sys/fs/cgroup")) -> tuple[int, int] | Non
 
     cgroup v2 : mémoire anonyme + swap du conteneur (`memory.stat` anon, `memory.swap.current`). Le cache de fichiers,
     actif ou non, est récupérable : le compter donnait de fausses alertes (worker à 129 Mo d'anon signalé à 94 %, #35) ;
-    le swap compte : un site à 533 Mo d'anon + 143 Mo en swap pour 700 est bien au plafond (#34).
+    le swap compte : un site à 533 Mo d'anon + 143 Mo en swap pour 700 est bien au plafond (#34). Une page relue
+    depuis le swap garde sa place dans le swap (`swapcached`) : elle est dans anon ET dans le swap ; on la retire du
+    swap (07/12 : 539 + 205 Mo lus, dont 124 Mo comptés deux fois, fausse alerte à 101 %).
     Ni la mémoire du noyau (tables de pages, slab) ni le shmem ne sont comptés : quelques Mo pour 600–700 de plafond.
     cgroup v1 (repli) : utilisation moins le cache inactif, comme avant."""
     try:
@@ -184,7 +186,7 @@ def _cgroup_memory(base: Path = Path("/sys/fs/cgroup")) -> tuple[int, int] | Non
         if limit >= 1 << 60:
             return None
         try:
-            anon += int((base / "memory.swap.current").read_text())
+            anon += max(0, int((base / "memory.swap.current").read_text()) - int(stat.get("swapcached", 0)))
         except (OSError, ValueError):
             pass   # swap non compté par le noyau : anon seul
         return anon, limit

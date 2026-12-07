@@ -511,11 +511,12 @@ def test_frises_compute_all_reserve_au_fil_frises():
 
 
 # --- Phase 2, critère 1 : liste fermée des fils ----------------------------------------------------------------------
-# Site : seuls fils durables, le chien de garde et le battement de la boucle ; les autres sont liés à une requête
+# Site : seuls fils durables, le chien de garde, le rendu de mémoire et le battement de la boucle ; les autres sont liés à une requête
 # (démo, envoi d'une alerte, pool sémantique). Toute création de fil du paquet est déclarée ici (liste fermée).
 
 FILS_SITE = {
     ("watchdog", "start_thread"): "chien de garde (fil `watchdog`, durable)",
+    ("memoire", "rendre_periodiquement"): "mémoire libre des arènes rendue toutes les 10 min (fil `memoire`, durable)",
     ("server", "lifespan"): "battement de la boucle d'événements (tâche asyncio, durable)",
     ("web", "demo_ask"): "démo : un fil par question",
     ("monitor", "_spawn"): "envoi d'une alerte (Telegram, e-mail)",
