@@ -59,6 +59,16 @@ incident ou chaque constat bloquant de revue ; on n'en retire que si le code ren
   chaque bloc en float32 (16 Mo alloués par recherche) : site + 205 Mo en 180 recherches sur 12 fils, et
   `malloc_trim` n'en rendait que 23 (mesuré le 03/12, #34). → Tampon réutilisé (au plus un par appel simultané),
   rien d'alloué à la taille du corpus par requête ; mesurer par un rejeu en conteneur jetable avant de choisir.
+- **La mémoire du site monte sans fuite d'objets** : rejeu de 252 000 pages réelles, 85 → 309 Mo, dont objets Python
+  +15 Mo et SQLite +26 Mo par 10 000 pages ; le reste = trous gardés par glibc dans les arènes des 12 fils (seuil mmap
+  dynamique relevé après chaque gros bloc libéré). `gc` ne rend rien. → Site : 2 arènes + seuils mmap/trim fixes +
+  `malloc_trim` toutes les 10 min (`memoire.regler_site`, `rendre_periodiquement`) : plafond 200–215 Mo au même rejeu
+  (07/12, #34). Diagnostiquer par tracemalloc + `sqlite3_memory_used` avant de chercher une fuite.
+- **`swapcached` est compté dans anon ET dans le swap** : anon + swap affichait 101 % pour 620 Mo réels (07/12). →
+  anon + max(0, swap − swapcached) (`watchdog._cgroup_memory`).
+- **Copier la base depuis un conteneur remplit son cache de fichiers** jusqu'au plafond et pousse son anon en swap
+  (site : 340 Mo en swap, alerte `mem:app`, 07/12). → Copies depuis l'hôte ou un conteneur jetable, jamais dans
+  `cop31-app-1` ni `cop31-worker-1`.
 - **Mesurer la pression mémoire d'un conteneur = anon + swap**, pas `memory.current − inactive_file` : le cache de
   fichiers actif est récupérable (fausses alertes worker, #35) et le swap est le vrai signe d'un plafond atteint.
 

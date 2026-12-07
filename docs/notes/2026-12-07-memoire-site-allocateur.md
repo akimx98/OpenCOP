@@ -1,6 +1,6 @@
 # 2026-12-07 — Mémoire du site : allocateur réglé, mémoire libre rendue ; swap relu compté une fois
 
-*Taille : M (mémoire du site, fil durable, alertes) · Statut : brouillon · Issue : #34 (suite de la note
+*Taille : M (mémoire du site, fil durable, alertes) · Statut : livré (07/12) ; vérif. 24 h / 72 h · Issue : #34 (suite de la note
 [2026-12-03-memoire-site](2026-12-03-memoire-site.md))*
 *Fichiers concernés : `memoire.py` (`regler_site`, `rendre_periodiquement`), `server.py` (`run`), `watchdog.py`
 (`_cgroup_memory`), `tests/test_memoire.py`, `tests/test_watchdog.py`, `tests/test_un_ecrivain.py` (`FILS_SITE`)*
@@ -22,7 +22,8 @@ robots qui lisent les pages `/doc` (≈ 2 400 pages par heure).
 | Rejeu des 251 875 GET publics de ces 96 h (12 fils, sans recherche) | anon **85 → 309 Mo** (167 à 10 000, 243 à 120 000, 300 à 200 000) ; après `gc.collect()` : 309 ; après `malloc_trim(0)` : 259 | `TestClient`, image de production |
 | Même rejeu, 10 000 premières pages, avec tracemalloc et `sqlite3_memory_used` | anon +123 Mo ; objets Python vivants +15 Mo ; SQLite +26 Mo → **≈ 80 Mo de mémoire libre gardée par glibc** | idem |
 | 130 000 pages, quatre allocateurs | glibc par défaut **268 Mo** ; 2 arènes 242 (trim : 217) ; 2 arènes + seuils mmap/trim fixes à 128 Kio **233** (trim : 212) ; jemalloc 243 (trim : 243) | idem, `MALLOC_ARENA_MAX`, `MALLOC_MMAP_THRESHOLD_`, `MALLOC_TRIM_THRESHOLD_`, `LD_PRELOAD` |
-| Combinaison retenue sur les 251 875 pages, trim toutes les 10 000 | *à compléter* | idem |
+| Combinaison retenue (2 arènes, seuils fixes, trim toutes les 10 000 pages), même rejeu | anon **plafonne à 200–215 Mo** de 150 000 à 240 000 pages (référence : 274–308) ; 193 Mo à 80 000 (référence 228) | idem, lancé seul comme la référence |
+| Durée du rejeu (coût des 2 arènes et du seuil mmap bas) | 80 000 pages en 766 s (référence 834 s) ; 240 000 en 2 568 s (référence 2 655 s) : pas de ralentissement | idem |
 | Swap relu compté deux fois | après un swap (copie de la base dans le conteneur, 07/12 ~09:50), anon 539 + swap 205 Mo dont **swapcached 124 Mo** : le chien de garde lisait 744 Mo (101 %, alerte `mem:app`) pour 620 Mo réels | `memory.stat`, `memory.swap.current` |
 
 Lecture : la croissance n'est pas une fuite d'objets (gc ne rend rien, Python +15 Mo) mais de la mémoire libérée que
@@ -39,7 +40,7 @@ des requêtes MCP, recherches et sessions MCP, non rejouées (pas de recherche s
 |---|---|---|---|
 | Site sous trafic de robots | anon au plafond en ≈ 4 jours, swap, lenteurs, arrêt | redémarrages manuels | moins de trous (seuils fixes, 2 arènes) ; mémoire libre rendue toutes les 10 min |
 | `malloc_trim` dans un fil | verrou des arènes pendant le trim | — | ≈ 6 ms mesurés sur le worker (29/11) ; toutes les 10 min ; jamais d'exception |
-| Seuil mmap fixe bas (128 Kio) | plus d'appels mmap/munmap pour les gros blocs | — | coût système faible au regard du trafic ; rejeu sans hausse de durée notable (*à compléter*) |
+| Seuil mmap fixe bas (128 Kio) | plus d'appels mmap/munmap pour les gros blocs | — | coût système faible au regard du trafic ; rejeu un peu plus rapide que la référence (766 s contre 834 s à 80 000 pages) |
 | Fil `memoire` qui plante | plus de rendu, en silence | — | boucle qui rattrape toute exception (test) |
 | Chien de garde après un swap | fausse alerte (pages relues comptées deux fois) | 07/12 : 101 % affiché pour 620 Mo | swap − swapcached, jamais négatif (test) |
 | `cop serve --with-worker` (poste de dev) | réglage du site appliqué au worker | — | réglage et fil seulement sans `--with-worker` |
@@ -53,7 +54,8 @@ des requêtes MCP, recherches et sessions MCP, non rejouées (pas de recherche s
 3. Le site n'appelle `memoire` que dans `server.run`, jamais dans une requête (web, web_live, mcp_server) (test).
 4. `watchdog._cgroup_memory` (cgroup v2) = anon + max(0, swap − swapcached) (test avec les valeurs du 07/12).
 5. Suite complète verte.
-6. Rejeu des 251 875 pages avec la combinaison : anon final ≤ 250 Mo (glibc par défaut : 309) (*à compléter*).
+6. Rejeu des 251 875 pages avec la combinaison : anon ≤ 250 Mo (glibc par défaut : 309). **Tenu** : 200–215 Mo de
+   150 000 à 240 000 pages, sans ralentissement.
 7. **En production** : anon + swap − swapcached du site < 600 Mo à 72 h et aucune alerte `mem:app` (92 % = 675 Mo)
    sur 72 h. Lecture par la surveillance quotidienne, qui commente #34 et le ferme au critère.
 
@@ -75,14 +77,17 @@ une ligne `[mémoire] site` possible dans `docker logs cop31-app-1` (gain ≥ 5 
 
 ## Revue
 
-*à compléter*
+Tour 1 (`reviewer`, Sonnet) : déployable, aucun bloquant. Non bloquants : coût en latence non mesuré → mesuré
+(critère 6, tableau des faits) ; soustraction de swapcached à recouper au prochain swap avec `memory.current − file`
+(suivi par la surveillance) ; fils OpenBLAS éventuels créés à l'import de numpy avant `regler_site` (impact faible,
+non vérifié) ; promotion PITFALLS faite à la livraison.
 
 ## Suites
 
-*à compléter à la livraison*
+Aucune issue nouvelle : le levier `np.memmap` des vecteurs ne sera ouvert que si le critère 7 échoue (suivi dans #34).
 
 ## Promotion (à la livraison)
 
-- [ ] PITFALLS (Mémoire) : la mémoire du site monte sans fuite d'objets (trous des arènes glibc, seuil mmap
+- [x] PITFALLS (Mémoire) : la mémoire du site monte sans fuite d'objets (trous des arènes glibc, seuil mmap
       dynamique) ; swapcached compté deux fois ; une copie de la base faite depuis un conteneur remplit son cache et
       pousse son anon en swap (faire les copies depuis l'hôte ou un conteneur jetable).
