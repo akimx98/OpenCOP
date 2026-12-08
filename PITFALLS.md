@@ -177,6 +177,10 @@ incident ou chaque constat bloquant de revue ; on n'en retire que si le code ren
 
 - Telegram n'est pas chiffré de bout en bout : jamais de titre ni d'extrait de document restreint (alertes,
   /cherche, /nouveau, récapitulatif, alertes d'erreur).
+- **Les bibliothèques journalisent l'adresse du client à notre place** : aiosmtpd écrit `session.peer` ((ip, port)) en
+  clair sur les loggers `mail.log`/`mail.debug` (147 lignes en 24 h, constaté le 08/12/2026). → Filtre
+  `logs.PeerFilter` posé dans `mailin.serve` (testé) ; tout nouveau serveur réseau : chercher ce que journalise sa
+  bibliothèque (`docker logs … | grep -E '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+'`).
 - `login_codes.sent_at` garde l'adresse IP en clair (constaté le 22/11/2026), contre la règle : issue #3.
 - Chemins à secret (`/u/<jeton>`, `/entrer/`, `/join/`…) masqués dans les journaux d'accès (`logs.py`, Caddy).
 - **Exposer un outil MCP à la démo (`/ask`, `/try`)** : masquer un paramètre (`demo.HIDDEN`) ne suffit pas ; les

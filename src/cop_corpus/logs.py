@@ -59,3 +59,31 @@ def uvicorn_log_config() -> dict:
     cfg.setdefault("filters", {})["redact"] = {"()": "cop_corpus.logs.RedactFilter"}
     cfg["handlers"]["access"].setdefault("filters", []).append("redact")
     return cfg
+
+
+class _Peer(str):
+    """Adresse tronquée, écrite sans guillemets par %r (les messages d'aiosmtpd formatent le pair avec %r)."""
+
+    def __repr__(self) -> str:
+        return str(self)
+
+
+class PeerFilter(logging.Filter):
+    """Pour les loggers d'aiosmtpd (« mail.log », « mail.debug ») : l'adresse du client SMTP (session.peer, un
+    couple (ip, port)) est passée en argument et écrite en clair (« ('203.0.113.57', 4242) unrecognised: GET »).
+    On la tronque comme celle du journal d'accès ; le port est retiré."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and args:
+            record.args = tuple(_Peer(mask_ip(str(a[0]))) if isinstance(a, tuple) and a and isinstance(a[0], str) else a
+                                for a in args)
+        return True
+
+
+def mask_smtp_peers() -> None:
+    """Pose PeerFilter sur les loggers d'aiosmtpd (avant de démarrer le serveur SMTP)."""
+    for name in ("mail.log", "mail.debug"):
+        lg = logging.getLogger(name)
+        if not any(isinstance(f, PeerFilter) for f in lg.filters):
+            lg.addFilter(PeerFilter())

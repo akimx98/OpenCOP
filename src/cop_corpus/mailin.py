@@ -119,6 +119,9 @@ def serve(host: str = "0.0.0.0", port: int = 2525) -> None:
     from aiosmtpd.controller import Controller
     from aiosmtpd.smtp import SMTP
 
+    from . import logs
+    logs.mask_smtp_peers()  # pas d'adresse IP en clair dans les journaux
+
     class _Controller(Controller):
         def factory(self):
             # contexte TLS relu à chaque connexion : suit les renouvellements du certificat par Caddy

@@ -47,6 +47,38 @@ def test_access_log_hides_tokens_and_ips():
     assert "redact" in cfg["handlers"]["access"]["filters"]
 
 
+def test_smtp_log_hides_peer_ip():
+    """aiosmtpd écrit session.peer ((ip, port)) en argument de ses messages : tronqué par logs.PeerFilter."""
+    import io
+
+    from aiosmtpd import smtp
+
+    from cop_corpus import logs
+
+    assert smtp.log.name == "mail.log"  # logger visé par le filtre
+    logs.mask_smtp_peers()
+    logs.mask_smtp_peers()  # idempotent
+    assert sum(isinstance(f, logs.PeerFilter) for f in smtp.log.filters) == 1
+    buf = io.StringIO()
+    h = logging.StreamHandler(buf)
+    smtp.log.addHandler(h)
+    try:
+        smtp.log.warning("%r unrecognised: %s", ("203.0.113.57", 4242), "GET")
+        smtp.log.warning("%r unrecognised: %s", ("2001:db8:1:2::5", 25, 0, 0), "OPTIONS")
+        try:
+            raise ConnectionResetError("x")
+        except ConnectionResetError:
+            smtp.log.exception("%r SMTP session exception", ("198.51.100.9", 1))
+        smtp.log.warning("Peer: %r", None)  # pas de couple : inchangé, sans erreur
+    finally:
+        smtp.log.removeHandler(h)
+    out = buf.getvalue()
+    assert "203.0.113.0 unrecognised: GET" in out and ".57" not in out and "4242" not in out
+    assert "2001:db8:1:: unrecognised" in out and "::5" not in out
+    assert "198.51.100.0 SMTP session exception" in out and "198.51.100.9" not in out
+    assert "Peer: None" in out
+
+
 # --- événements -------------------------------------------------------------------------------------------------------
 
 def test_record_pseudonym_text_rules_and_dossiers(env):
