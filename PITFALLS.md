@@ -99,6 +99,10 @@ incident ou chaque constat bloquant de revue ; on n'en retire que si le code ren
 - **Le site lit, le worker calcule** : un calcul lourd (frises : 26 s à froid, 80 Mo de documents découpés) ne
   tourne jamais dans le processus du site, même en fil de fond (GIL partagé, mémoire). → Le worker calcule et
   range en table ; le site lit et filtre par accès (`frises.py`, liste fermée des fils du site testée).
+- **Un cache invalidé à chaque document indexé ne sert presque jamais** sur un site peu visité (nouveautés des pages
+  dossier : ≈ 200 documents/jour, 12 affichages/jour, #32) : chaque visite paie le calcul. → Rendre le calcul froid
+  rapide d'abord ; filtre de date en FTS5 : borne `passages_fts.rowid >= MIN(id des passages récents)`, déduite
+  du filtre (résultats identiques, lexical ×5, 09/12) ; vérifier l'égalité ancien/nouveau sur la base de prod.
 - **Un cache ne garde jamais un échec** : un « database is locked » gardé 10 min = une page en 500 pendant
   10 min. → L'exception remonte, rien n'est mis en cache (`web._ttl_cached`, testé).
 
