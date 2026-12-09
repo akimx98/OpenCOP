@@ -408,6 +408,15 @@ def search(conn, query: str, filters: dict[str, Any] | None = None, user: dict |
     # libèrent le GIL ; durée ≈ max des deux au lieu de leur somme (#14, note 2026-11-27-recherche-parallele).
     t0 = time.perf_counter()
     pending = _SEM_POOL.submit(_semantic, query) if semantic and embed.enabled() else None
+    # Nouveautés (`added_since`) : les passages d'un document ajouté depuis ont tous un id au moins égal au plus petit
+    # id de passage de ces documents. Borne déduite du filtre (résultats identiques) qui évite à FTS5 de classer tout
+    # le corpus : lexical des pages dossier 0,43 → 0,10 s (p50, base de prod du 09/12, #32). Sous-requête : même
+    # instantané que la recherche ; aucun document récent → NULL → aucun résultat, comme sans la borne.
+    bound, bound_params = "", []
+    if f.get("added_since"):
+        bound = ("AND passages_fts.rowid >= (SELECT MIN(p2.id) FROM passages p2 WHERE p2.doc_id IN "
+                 "(SELECT id FROM documents WHERE fetched_at >= ?))")
+        bound_params = [f["added_since"]]
     for tier, fts in _fts_tiers(query):
         # Expression exacte : le texte qui fait foi d'abord (une citation se vérifie à la source).
         order = ("CASE d.level WHEN '1' THEN 0 WHEN '2' THEN 1 ELSE 2 END, bm25(passages_fts, 1.0, 2.0)"
@@ -416,9 +425,9 @@ def search(conn, query: str, filters: dict[str, Any] | None = None, user: dict |
             rows = conn.execute(
                 f"""SELECT p.id FROM passages_fts JOIN passages p ON p.id=passages_fts.rowid
                     JOIN documents d ON d.id=p.doc_id
-                    WHERE passages_fts MATCH ? AND {where}
+                    WHERE passages_fts MATCH ? AND {where} {bound}
                     ORDER BY {order} LIMIT 200""",
-                [fts, *params],
+                [fts, *params, *bound_params],
             ).fetchall()
         except sqlite3.OperationalError:
             rows = []
