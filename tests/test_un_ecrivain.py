@@ -451,7 +451,9 @@ WORKER_ONLY = {"alerts.run", "alerts.send_pending", "ingest.index_document", "in
                "ingest.run_many", "live.retrieve_pending", "mailin.reread_newsletters",
                "soumissions.download_pending",
                # Phase 2 : frises des pages dossier calculées par le fil `frises` du worker seul (le site les lit).
-               "frises.compute_all", "frises.compute"}
+               "frises.compute_all", "frises.compute",
+               # #31 : titres (et passages_fts) réécrits par le worker seul ; dépôt MCP corrigé à l'indexation.
+               "ingest._set_title", "ingest.fix_titles"}
 
 
 def _site_violations(mods):

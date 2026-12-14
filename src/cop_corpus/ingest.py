@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import unquote, urlparse
 
-from . import catalog, config, db, extract, fetch
+from . import catalog, config, db, depot, extract, fetch
 
 _write_lock = threading.Lock()  # sérialise les écritures SQLite lourdes dans un même processus
 _indexing: set[int] = set()     # documents en cours d'indexation dans ce processus (reindex_pending les laisse)
@@ -117,7 +117,7 @@ def index_document(conn: sqlite3.Connection, doc_id: int) -> str:
             _indexing.discard(doc_id)
 
 
-def _fields(doc: sqlite3.Row, pages: list, chunks: list, found_title: str | None
+def _fields(doc: sqlite3.Row | dict, pages: list, chunks: list, found_title: str | None
             ) -> tuple[str | None, str, str | None, str]:
     """(cote, titre, langue, lignée) d'un document, calculés sur sa ligne et son texte (pas d'accès à la base)."""
     # Une lettre d'information cite des cotes (« FCCC/CP/2026/L.3 ») sans en être une version.
@@ -165,7 +165,14 @@ def _index_document(conn: sqlite3.Connection, doc_id: int) -> str:
             conn.execute("BEGIN IMMEDIATE")
         try:
             doc = conn.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()
-            symbol, title, lang, lkey = _fields(doc, pages, chunks, found_title)
+            entry, published = doc, None
+            if doc["source_id"] == depot.SOURCE:
+                # Dépôt MCP : date lue dans le texte découpé (celui que le site relira pour son rapport) ; la date
+                # du titre saisi qui la contredit est remplacée. Écrit ici, jamais par le site (#31).
+                published = depot.date_read(depot.pages_from_chunks((c.page, c.text) for c in chunks))
+                entry = dict(doc)
+                entry["title"] = depot.fix_title(doc["title"], published)
+            symbol, title, lang, lkey = _fields(entry, pages, chunks, found_title)
             prev = conn.execute(
                 "SELECT COUNT(*) AS n FROM documents WHERE lineage_key=? AND id<>?", (lkey, doc_id)
             ).fetchone()["n"]
@@ -185,8 +192,8 @@ def _index_document(conn: sqlite3.Connection, doc_id: int) -> str:
                 prev = doc["version"] - 1  # réindexation, ou version posée par live.tidy_texts : elle ne change pas
             conn.execute(
                 """UPDATE documents SET status=?, title=?, symbol=?, lang=?, lineage_key=?, version=?,
-                     n_pages=?, n_passages=?, error=NULL WHERE id=?""",
-                (status, title, symbol, lang, lkey, prev + 1, len(pages), len(chunks), doc_id),
+                     n_pages=?, n_passages=?, error=NULL, published=COALESCE(?, published) WHERE id=?""",
+                (status, title, symbol, lang, lkey, prev + 1, len(pages), len(chunks), published, doc_id),
             )
             conn.commit()
         except BaseException:

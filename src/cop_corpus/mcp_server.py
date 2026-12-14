@@ -21,7 +21,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 
-from . import alerts, auth, config, data, db, diff, i18n, ingest, search
+from . import alerts, auth, config, data, db, depot, diff, i18n, ingest, search
 
 # Règles : une seule source, clients/rules.md, recopiée dans le skill cop31-protocol et les consignes à coller par
 # scripts/sync_clients.py (un test vérifie que les copies sont à jour). Version des copies : plugin.json.
@@ -767,62 +767,42 @@ def suivre(mots_cles: str | None = None, dossier: str | None = None, arreter: in
     return out
 
 
-_DATE_IN_TEXT = re.compile(
-    r"\b\d{1,2}(?:er|st|nd|rd|th)?\s+[A-Za-zéûè]{3,9}\.?,?\s+20\d\d\b|\b[A-Z][a-z]{2,8}\.?\s+\d{1,2},\s+20\d\d\b|"
-    r"\b20\d\d-\d{2}-\d{2}\b")
-
-
-def _parse_date(text: str) -> str | None:
-    from . import extract
-
-    fn = getattr(extract, "parse_date", None)
-    if fn:
-        return fn(text or "")
-    m = re.search(r"\b(20\d\d)-(\d{2})-(\d{2})\b", text or "")
-    return m.group(0) if m else None
-
-
-def verify_deposit(conn, doc_id: int, titre: str | None) -> dict[str, Any]:
-    """Date et titre LUS DANS LE CONTENU d'un document déposé, comparés à ce que l'utilisateur a saisi. La date lue
-    devient la date de publication ; une date du titre saisi qui contredit le document y est remplacée."""
+def verify_deposit(conn, doc_id: int, titre: str | None, before=None, new: bool = True) -> dict[str, Any]:
+    """Rapport sur la date et le titre LUS DANS LE CONTENU d'un document déposé, comparés à ce que l'utilisateur a
+    saisi. Lecture seule : c'est le worker qui, à l'indexation d'un dépôt neuf, pose la date lue comme date de
+    publication et remplace la date du titre saisi contredite par le document (ingest._index_document, #31).
+    `before` : ligne du document juste après l'enregistrement ; `new` : document créé par ce dépôt."""
     from . import extract
 
     doc = conn.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()
+    before = before or doc
     out: dict[str, Any] = {"ecarts": []}
-    # Texte relu dans les passages indexés (le site n'indexe rien lui-même : voir ingest.DEFER).
-    found_title = None
-    pages = [extract.Page(r[0] or 1, r[1] or "") for r in conn.execute(
-        "SELECT page, group_concat(text, char(10)) FROM (SELECT page, text FROM passages WHERE doc_id=? ORDER BY seq) "
-        "GROUP BY page ORDER BY page", (doc_id,))]
+    # Texte relu dans les passages indexés, comme le worker (depot.pages_from_chunks) : même date des deux côtés.
+    pages = depot.pages_from_chunks(conn.execute(
+        "SELECT page, text FROM passages WHERE doc_id=? ORDER BY seq", (doc_id,)).fetchall())
     if not pages:
         return {"ecarts": ["content unreadable for verification: no indexed text"]}
-    detect = getattr(extract, "detect_date", None)
-    date_read = detect(pages) if detect else _parse_date(pages[0].text[:1500] if pages else "")
-    title_read = extract.guess_title(pages, found_title)
+    date_read = depot.date_read(pages)
+    title_read = extract.guess_title(pages, None)
     out["date_lue_dans_le_document"] = date_read
     out["titre_lu_dans_le_document"] = title_read
     if date_read:
-        if doc["published"] and str(doc["published"])[:10] != date_read:
-            out["ecarts"].append(f"publication date {doc['published']} replaced by the document's date {date_read}")
-        conn.execute("UPDATE documents SET published=? WHERE id=?", (date_read, doc_id))
+        old = before["published"]
+        if old and str(old)[:10] != date_read and str(doc["published"] or "")[:10] == date_read:
+            out["ecarts"].append(f"publication date {old} replaced by the document's date {date_read}")
     else:
         out["ecarts"].append("no readable date in the document header: publication date left empty "
                              "(do not infer it from the issue number or the retrieval day)")
-    title = doc["title"] or ""
     if titre:
-        typed = _parse_date(titre)
-        if typed and date_read and typed != date_read:
-            fixed = " ".join(_DATE_IN_TEXT.sub(date_read, titre).split())
+        typed = depot.typed_date(titre)
+        if new and typed and date_read and typed != date_read:   # corrigé par le worker à l'indexation
             out["ecarts"].append(f"the title entered carries the date {typed}, the document is dated {date_read}: title corrected")
-            ingest._set_title(conn, doc_id, fixed[:250])
-            title = fixed
         words = {w for w in re.findall(r"[a-zà-ÿ0-9]{4,}", titre.lower())}
         read = {w for w in re.findall(r"[a-zà-ÿ0-9]{4,}", (title_read or "").lower())}
         if title_read and words and read and not words & read:
             out["ecarts"].append(f"the title entered does not resemble the title read in the document (“{title_read[:120]}”): "
                                  "check that this is the right document")
-    conn.commit()
-    out["titre_retenu"] = title
+    out["titre_retenu"] = doc["title"] or ""
     if not out["ecarts"]:
         out["ecarts"] = None
     return out
@@ -861,12 +841,13 @@ def _deposer_url(url, titre, niveau, type, organisation, user) -> dict[str, Any]
     meta = {k: v for k, v in {"title": titre, "level": niveau, "doc_type": type, "org": organisation}.items() if v}
     conn = db.get()
     doc_id, new, status = ingest.register_bytes(conn, res.content, url=res.url, mime=res.mime, meta=meta,
-                                                source_id="depot-mcp", uploaded_by=user.get("id") or None)
+                                                source_id=depot.SOURCE, uploaded_by=user.get("id") or None)
+    before = conn.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()
     deadline = time.monotonic() + DEPOSIT_WAIT_SECONDS
     while status == "pending" and time.monotonic() < deadline:   # indexé par le worker (≈ 5 s), jamais par le site
         time.sleep(3)
         status = conn.execute("SELECT status FROM documents WHERE id=?", (doc_id,)).fetchone()["status"]
-    check = verify_deposit(conn, doc_id, titre) if status == "indexed" else None   # alertes : fil du worker
+    check = verify_deposit(conn, doc_id, titre, before, new) if status == "indexed" else None   # lecture seule
     out = {"doc_id": doc_id, "nouveau": new, "statut": status, "lien": f"{config.PUBLIC_BASE}/doc/{doc_id}"}
     if status == "pending":
         out["message"] = ("indexing in progress (the server indexes documents in the background): text, date and title "

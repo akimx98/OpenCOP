@@ -30,7 +30,9 @@ Seul le worker indexe : le site enregistre les documents déposés (outil `depos
 texte de session) en `pending`, tous formats (`ingest.register_bytes` ; `ingest.DEFER` posé par `server.run`), et
 le fil `indexation` du worker les indexe dans les 5 s. Les fonctions qui indexent sont interdites d'appel au site
 (`WORKER_ONLY`, `tests/test_un_ecrivain.py`). Lignée et version d'un document sont décidées sous
-`ingest._write_lock`, ligne relue sous ce verrou ; `live.tidy_texts` écrit sous le même verrou.
+`ingest._write_lock`, ligne relue sous ce verrou ; `live.tidy_texts` écrit sous le même verrou. Dépôt `deposer_url` : le
+worker pose la date lue dans le texte et corrige la date du titre saisi à l'indexation (`depot.py`) ; le site
+n'en fait qu'un rapport, en lecture seule (`mcp_server.verify_deposit`, #31).
 
 Site (`app`) : un seul processus uvicorn, une boucle d'événements. Les pages sans `await` sont des `def`, exécutées
 par Starlette dans un pool de 12 fils (`server.THREADS`, une connexion SQLite par fil ; toute connexion vient de

@@ -356,6 +356,102 @@ def test_deposer_url_checks_date_and_title(env, monkeypatch):
     assert row["published"] == "2026-11-18" and "2026-11-18" in row["title"] and "17 November" not in row["title"]
 
 
+ENB_PAGE = ("<html><head><title>Earth Negotiations Bulletin COP 31 #8</title></head><body>"
+            "<p>Earth Negotiations Bulletin — Vol. 12 No. 909 — Wednesday, 18 November 2026</p>"
+            + "<p>Antalya Climate Change Conference: Tuesday, 17 November 2026. Parties discussed the cover decision "
+              "and Action for Climate Empowerment in informal consultations.</p>" * 6 + "</body></html>")
+ENB_TITRE = "ENB Daily report for 17 November 2026 (COP31)"
+
+
+def _deposer_avec_worker(monkeypatch, titre):
+    """deposer_url côté site (DEFER : n'indexe rien), le fil d'indexation du worker indexe pendant l'attente."""
+    import asyncio
+    import threading
+    import time
+
+    from cop_corpus import fetch, ingest, mcp_server
+
+    class FakeClient:
+        def get(self, url, *_, **__):
+            return fetch.FetchResult(url=url, status=200, content=ENB_PAGE.encode(), mime="text/html")
+
+    monkeypatch.setattr(fetch, "Client", FakeClient)
+    monkeypatch.setattr(ingest, "DEFER", True)
+    monkeypatch.setattr(mcp_server, "DEPOSIT_WAIT_SECONDS", 20)
+
+    def worker():
+        from cop_corpus import db
+
+        c = db.connect()
+        for _ in range(100):
+            if c.execute("SELECT 1 FROM documents WHERE status='pending'").fetchone():
+                ingest.DEFER = False
+                ingest.reindex_pending(c)
+                return
+            time.sleep(0.05)
+
+    t = threading.Thread(target=worker)
+    t.start()
+    out = asyncio.run(mcp_server.deposer_url("https://enb.test/enb12909e.html", titre=titre, niveau="4",
+                                             type="compte_rendu", organisation="Earth Negotiations Bulletin"))
+    t.join()
+    return out
+
+
+def test_depot_corrige_par_le_worker_rapport_en_lecture_seule(env, monkeypatch):
+    """#31, critères 1, 2, 6 : le worker pose date et titre corrigés (titre identique dans passages_fts) ; le
+    rapport du site se calcule sur une connexion en lecture seule et donne la date écrite en base."""
+    import sqlite3
+
+    from cop_corpus import config, mcp_server
+
+    out = _deposer_avec_worker(monkeypatch, ENB_TITRE)
+    assert out["nouveau"] and out["statut"] == "indexed"
+    row = env.execute("SELECT published, title FROM documents WHERE id=?", (out["doc_id"],)).fetchone()
+    assert row["published"] == "2026-11-18" and "2026-11-18" in row["title"] and "17 November" not in row["title"]
+    # passages_fts est sans contenu (contentless) : le titre indexé se vérifie par MATCH.
+    ids = {r[0] for r in env.execute("SELECT id FROM passages WHERE doc_id=?", (out["doc_id"],))}
+
+    def hits(q):
+        return {r[0] for r in env.execute("SELECT rowid FROM passages_fts WHERE passages_fts MATCH ?", (q,))} & ids
+
+    assert ids and hits('title:"2026 11 18"') == ids and not hits("title:november")
+    assert out["verification"]["date_lue_dans_le_document"] == row["published"]
+    assert out["verification"]["titre_retenu"] == row["title"]
+    ro = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True)
+    ro.row_factory = sqlite3.Row
+    v = mcp_server.verify_deposit(ro, out["doc_id"], ENB_TITRE)
+    assert v["date_lue_dans_le_document"] == "2026-11-18" and any("title corrected" in e for e in v["ecarts"])
+
+
+def test_depot_document_deja_connu_inchange(env, monkeypatch):
+    """#31, critère 4 : redéposer un document déjà connu (autre source) ne réécrit ni sa date ni son titre, et le
+    rapport ne prétend aucune correction."""
+    from cop_corpus import ingest
+
+    doc_id, _, st = ingest.ingest_bytes(env, ENB_PAGE.encode(), url="https://enb.test/enb12909e.html",
+                                        mime="text/html", source_id="enb-daily-html",
+                                        meta={"title": "ENB 909", "level": "4", "published": "2026-11-19"})
+    assert st == "indexed"
+    before = dict(env.execute("SELECT published, title FROM documents WHERE id=?", (doc_id,)).fetchone())
+    out = _deposer_avec_worker(monkeypatch, ENB_TITRE)
+    assert out["doc_id"] == doc_id and out["nouveau"] is False
+    assert dict(env.execute("SELECT published, title FROM documents WHERE id=?", (doc_id,)).fetchone()) == before
+    ecarts = " ".join(out["verification"]["ecarts"] or [])
+    assert "replaced" not in ecarts and "title corrected" not in ecarts
+
+
+def test_correction_de_depot_reservee_a_depot_mcp(env):
+    """#31, critère 5 : un document d'une autre source garde son titre saisi et sa date (aucune correction)."""
+    from cop_corpus import ingest
+
+    doc_id, _, st = ingest.ingest_bytes(env, ENB_PAGE.encode(), url="https://enb.test/autre.html", mime="text/html",
+                                        source_id="enb-daily-html", meta={"title": ENB_TITRE, "level": "4"})
+    assert st == "indexed"
+    row = env.execute("SELECT published, title FROM documents WHERE id=?", (doc_id,)).fetchone()
+    assert row["published"] is None and "17 November 2026" in row["title"]
+
+
 def test_depot_pdf_sur_le_site_indexe_par_le_worker(env, monkeypatch):
     """Le site ne lit jamais un PDF (mémoire) : le document reste 'pending', le fil d'indexation du worker le lit,
     et deposer_url attend ce résultat pour vérifier date et titre."""
