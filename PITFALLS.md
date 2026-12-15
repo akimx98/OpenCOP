@@ -154,6 +154,10 @@ incident ou chaque constat bloquant de revue ; on n'en retire que si le code ren
   succès d'une source.
 - Plusieurs URL de sources officielles renvoient 404 ou 500 depuis des jours sans que rien ne le signale
   (22/11 : `unfccc-cop31-auv-draft-texts`, `-outcomes`, `-presidency-consultations`, `-daily-programme`).
+- **Une erreur définitive réessayée avec attente** : clé d'embeddings expirée (401, 15/12/2026), `embed.encode`
+  réessayait 5 fois (1+2+4+8 s) → chaque recherche nouvelle du site, du MCP et des pages dossier à 15,5 s, pour
+  des résultats seulement lexicaux. → Réessayer seulement le passager (429, 408, 409, 5xx, réseau) ; 4xx : échec
+  immédiat (`embed._definitive`, `tests/test_embed_erreur.py`).
 - Le courrier entrant est archivé **avant** traitement : un arrêt pendant le traitement perd la lettre en silence.
 
 ## Surveillance

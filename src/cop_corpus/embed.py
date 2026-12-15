@@ -41,11 +41,20 @@ def encode(texts: list[str]) -> np.ndarray:
             vecs = np.array([d.embedding for d in resp.data], dtype=np.float32)
             vecs /= np.linalg.norm(vecs, axis=1, keepdims=True) + 1e-9
             return vecs
-        except Exception:
-            if attempt == 4:
+        except Exception as exc:
+            if attempt == 4 or _definitive(exc):
                 raise
             time.sleep(2 ** attempt)
     raise RuntimeError("unreachable")
+
+
+def _definitive(exc: Exception) -> bool:
+    """Refus que réessayer ne change pas (clé expirée 401, 403, requête invalide 400) : on échoue tout de suite, sinon
+    chaque recherche attend 15 s avant de se replier sur le lexical (15/12/2026). 408, 409, 429 et 5xx : passagers."""
+    from openai import APIStatusError
+
+    code = getattr(exc, "status_code", 0) if isinstance(exc, APIStatusError) else 0
+    return 400 <= code < 500 and code not in (408, 409, 429)
 
 
 LOCK_KEY = "embed_lock"
