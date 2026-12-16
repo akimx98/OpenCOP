@@ -623,7 +623,7 @@ META_OWNERS: dict[str, str] = {
     "positions_par_section_v1": "db",       # migration (étape 2)
     "migration_ace": "db",                  # migration (étape 2)
     "telegram_offset": "telegram",
-    "embed_lock": "embed",
+    "embed_lock": "embed", "embed_refus": "embed",
     # Chien de garde : un état par processus (`watchdog_state:app` / `:worker`, `watchdog_check:…`) ;
     # `watchdog_pending` par le worker seul ; `watchdog_state` (ancien état commun) supprimé par le worker.
     "hb:": "watchdog", "hb_expect:": "watchdog",

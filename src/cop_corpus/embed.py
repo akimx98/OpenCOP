@@ -8,6 +8,7 @@ l'API, sauf si COP_EMBED_RESTRICTED=1.
 from __future__ import annotations
 
 import functools
+import json
 import os
 import socket
 import threading
@@ -42,7 +43,7 @@ def encode(texts: list[str]) -> np.ndarray:
             vecs /= np.linalg.norm(vecs, axis=1, keepdims=True) + 1e-9
             return vecs
         except Exception as exc:
-            if attempt == 4 or _definitive(exc):
+            if attempt == 4 or _refused(exc):
                 raise
             time.sleep(2 ** attempt)
     raise RuntimeError("unreachable")
@@ -55,6 +56,22 @@ def _definitive(exc: Exception) -> bool:
 
     code = getattr(exc, "status_code", 0) if isinstance(exc, APIStatusError) else 0
     return 400 <= code < 500 and code not in (408, 409, 429)
+
+
+REFUS_KEY = "embed_refus"   # premier refus de l'API non suivi d'un succès : {"since", "error"} ; vide = accepté
+
+
+def _refused(exc: Exception) -> bool:
+    """Panne que seul un administrateur règle : refus définitif (clé, droits, requête) ou quota épuisé (429 lui aussi)."""
+    return _definitive(exc) or getattr(exc, "code", None) == "insufficient_quota"
+
+
+def _note_refus(conn, exc: Exception) -> None:
+    """Date du premier refus, lue par le chien de garde (problème `ia`). Type et code HTTP seulement : le message de
+    l'API peut citer un morceau de clé."""
+    if not db.meta_get(conn, REFUS_KEY):
+        error = f"{type(exc).__name__} {getattr(exc, 'status_code', '')}".strip()
+        db.meta_set(conn, REFUS_KEY, json.dumps({"since": db.now(), "error": error}))
 
 
 LOCK_KEY = "embed_lock"
@@ -108,7 +125,14 @@ def _embed_pending(conn, owner: str, batch: int, limit: int | None, progress) ->
         if not rows:
             break
         texts = [f"{(r['title'] or '')[:150]}\n{r['text'][:6000]}" for r in rows]
-        vecs = encode(texts).astype(np.float16)
+        try:
+            vecs = encode(texts).astype(np.float16)
+        except Exception as exc:
+            if _refused(exc):
+                _note_refus(conn, exc)
+            raise
+        if db.meta_get(conn, REFUS_KEY):   # l'API accepte de nouveau
+            db.meta_set(conn, REFUS_KEY, "")
         conn.executemany(
             "INSERT OR REPLACE INTO vectors(passage_id, vec) VALUES(?,?)",
             [(r["id"], v.tobytes()) for r, v in zip(rows, vecs)],

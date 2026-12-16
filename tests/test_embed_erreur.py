@@ -44,6 +44,16 @@ def test_erreur_definitive_sans_reessai(faux, cls, code):
     assert client.appels == 1 and attentes == []
 
 
+def test_quota_epuise_sans_reessai(faux):
+    """429 lui aussi, mais attendre n'y change rien (contrairement au 429 de débit)."""
+    exc = openai.RateLimitError("refus", response=_err(openai.RateLimitError, 429).response,
+                                body={"code": "insufficient_quota"})
+    client, attentes = faux(exc)
+    with pytest.raises(openai.RateLimitError):
+        embed.encode(["x"])
+    assert client.appels == 1 and attentes == []
+
+
 @pytest.mark.parametrize("exc", [_err(openai.RateLimitError, 429), _err(openai.InternalServerError, 500),
                                  RuntimeError("réseau")])
 def test_erreur_passagere_reessayee(faux, exc):

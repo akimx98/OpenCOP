@@ -164,6 +164,10 @@ incident ou chaque constat bloquant de revue ; on n'en retire que si le code ren
 
 - **`monitor.report` ne voit que les exceptions Python** : ni segfault, ni arrêt mémoire, ni boucle arrêtée, ni
   blocage. Table `error_events` vide ≠ tout va bien.
+- **Hors session, une erreur comptée n'est pas une erreur signalée** : clé OpenAI expirée le 15/12/2026, 1 658 erreurs
+  dans `error_events`, aucune alerte en 37 h (#40). → Une panne que seul un administrateur peut régler (clé, quota) est
+  un **état** (premier refus noté, effacé au premier succès : `embed_refus`) lu par le chien de garde, avec `urgent`.
+  Ne jamais recopier le message d'erreur de l'API : il peut citer un morceau de clé.
 - Une alerte envoyée seulement à Telegram se perd si le jeton est révoqué ou l'admin non relié.
 - Le site et le worker peuvent se surveiller l'un l'autre, mais pas une panne des deux (VPS) : sonde externe.
 

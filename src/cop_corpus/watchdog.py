@@ -17,7 +17,8 @@ les alertes et les récapitulatifs se sont arrêtés, et rien ne l'a signalé : 
    état (`watchdog_state:<processus>`) : clés disjointes, un seul écrivain par clé (note 2026-11-27-phase1).
 
 Problème bloquant → `monitor.report` (Telegram, à défaut e-mail ; rappel toutes les 30 min tant qu'il dure).
-Problème dégradé (sources en échec, ressources) → au plus un message par jour et par problème.
+Problème dégradé (sources en échec, ressources) → au plus un message par jour et par problème ; hors session, seulement
+s'il est `urgent` (API d'IA qui refuse nos appels).
 Problème résolu → message « rétabli ». `status()` sert aussi /healthz/deep (sonde externe : 503 si bloquant)."""
 
 from __future__ import annotations
@@ -43,6 +44,7 @@ RESTART_WINDOW_HOURS, RESTART_MAX = 2, 3
 MEM_RATIO, DISK_MIN_RATIO = 0.92, 0.08
 WAL_STUCK_BYTES = 128 * 2**20   # pages du WAL en attente de report dans la base (lecteur coincé)
 DEGRADED_REPEAT_HOURS = 24
+IA_REFUS_MINUTES = 30             # API d'IA qui refuse nos appels (clé, quota) depuis plus longtemps : alerte
 WORKER_LATE_FACTOR = 3            # site : `watchdog_check:worker` plus vieux que 3 vérifications → worker en panne
 APP_GRACE_MINUTES = 10            # site : clé `worker` ignorée juste après son démarrage (valeur d'avant le déploiement)
 _app_started: datetime | None = None   # démarrage du fil de surveillance du site (None : tests, scripts)
@@ -230,7 +232,8 @@ def _antibot_only(text: str | None) -> bool:
 
 def issues(conn, process: str | None = None, now: datetime | None = None,
            checkpoint: bool = True) -> list[dict[str, Any]]:
-    """Problèmes constatés maintenant : [{key, level (bloquant|degrade), message}]. N'écrit rien, hormis le
+    """Problèmes constatés maintenant : [{key, level (bloquant|degrade), message}] ; `urgent` : un dégradé qui part aux
+    administrateurs même hors session. N'écrit rien, hormis le
     checkpoint passif du WAL (report de pages déjà validées dans la base) ; `checkpoint=False` (`cop health`, base
     en lecture seule) : pas de checkpoint, donc pas de contrôle « wal »."""
     now = now or _now()
@@ -318,7 +321,17 @@ def issues(conn, process: str | None = None, now: datetime | None = None,
     except sqlite3.Error:
         pass
 
-    # 7. ressources du processus courant
+    # 7. API d'IA qui refuse nos appels (clé expirée, quota) : questions en échec, recherche réduite aux mots-clés. Seul un
+    #    administrateur peut le régler : `urgent`, part même hors session (37 h sans alerte les 15 et 16/12/2026, #40).
+    refus = _jget(conn, "embed_refus", {})
+    start = _parse(refus.get("since"))
+    if start and now - start > timedelta(minutes=IA_REFUS_MINUTES):
+        out.append({"key": "ia", "level": "degrade", "urgent": True,
+                    "message": f"l'API d'IA refuse nos appels depuis le {refus['since']} ({refus.get('error', '?')}) : "
+                               "questions du site en échec, recherche par mots-clés seulement. Vérifier la clé et le "
+                               "crédit du compte OpenAI"})
+
+    # 8. ressources du processus courant
     out += _mem_issue(process)
     try:
         du = shutil.disk_usage(config.DATA_DIR)
@@ -384,7 +397,7 @@ def check(conn=None, process: str | None = None, now: datetime | None = None) ->
             if i["level"] == "bloquant":   # rappel toutes les RESEND_MINUTES, par error_events
                 todo.append(("bloquant", key, i["message"]))
                 st["sent"] = st.get("sent") or _fmt(now)
-            elif config.SESSION:
+            elif config.SESSION or i.get("urgent"):
                 sent = _parse(st.get("sent"))
                 if sent is None or now - sent > timedelta(hours=DEGRADED_REPEAT_HOURS):
                     todo.append(("degrade", key, i["message"]))
