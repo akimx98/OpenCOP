@@ -6,7 +6,6 @@ import signal
 import socket
 import subprocess
 import sys
-import time
 
 
 def _port_libre() -> int:
@@ -22,8 +21,7 @@ def test_sigterm_arrete_proprement_le_serveur(tmp_path):
     p = subprocess.Popen([sys.executable, "-c", f"from cop_corpus import mailin; mailin.serve('127.0.0.1', {port})"],
                          env=env, stderr=subprocess.PIPE, text=True)
     try:
-        assert "[mail] SMTP sur" in p.stderr.readline()   # serveur prêt (contrôleur démarré)
-        time.sleep(0.2)   # le gestionnaire est posé juste après l'annonce
+        assert "[mail] SMTP sur" in p.stderr.readline()   # serveur prêt, gestionnaire posé (annonce après)
         with socket.create_connection(("127.0.0.1", port), timeout=2):
             pass
         p.send_signal(signal.SIGTERM)

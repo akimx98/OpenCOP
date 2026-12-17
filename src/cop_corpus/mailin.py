@@ -147,9 +147,9 @@ def serve(host: str = "0.0.0.0", port: int = 2525) -> None:
     tls = "STARTTLS actif" if _tls_context() else "SANS TLS (certificat introuvable)"
     ctl = _Controller(_Handler(), hostname=host, port=port)
     ctl.start()
-    print(f"[mail] SMTP sur {host}:{port} pour @{config.MAIL_DOMAIN}, {tls}", file=sys.stderr, flush=True)
     try:
-        _install_stop_handler()   # dans le try : un SIGTERM passe toujours par ctl.stop()
+        _install_stop_handler()   # une fois posé, un SIGTERM passe toujours par ctl.stop()
+        print(f"[mail] SMTP sur {host}:{port} pour @{config.MAIL_DOMAIN}, {tls}", file=sys.stderr, flush=True)
         while True:
             time.sleep(3600)
     finally:

@@ -32,7 +32,8 @@ incident ou chaque constat bloquant de revue ; on n'en retire que si le code ren
   *relancé* (ExitCode 0, OOMKilled false). → Les vrais codes : `sudo journalctl -u docker | grep exitCode`
   (139 = segfault, 137 = SIGKILL/mémoire). Un redémarrage non demandé doit être détecté par l'application.
 - **Python en PID 1 ignore SIGTERM sans gestionnaire** : Docker attend 10 s puis SIGKILL. → Gestionnaire explicite,
-  `stop_grace_period` suffisant.
+  `stop_grace_period` suffisant. Le serveur de courrier en a été privé jusqu'au 17/12 (tué à chaque déploiement).
+  Vérifier : `grep SigCgt /proc/1/status` dans chaque conteneur contient le bit 0x4000 (SIGTERM).
 - **`atexit` tourne aussi après une exception non rattrapée** : ne s'en servir pour noter un « arrêt propre ».
   → Seul le gestionnaire de SIGTERM (ou le retour normal d'uvicorn) note un arrêt voulu ; dans un fichier, pas
   dans SQLite (un gestionnaire de signal ne doit pas attendre un verrou).

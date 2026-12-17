@@ -1,6 +1,6 @@
 # 2026-12-17 — Courrier : arrêt propre du serveur SMTP sur SIGTERM
 
-*Taille : M (signaux, petite) · Statut : brouillon*
+*Taille : M (signaux, petite) · Statut : livré (17/12)*
 *Fichiers concernés : `mailin.py` (`serve`, `_install_stop_handler`), `tests/test_courrier_arret.py`*
 
 ## Problème
@@ -64,7 +64,11 @@ mail sans erreur ; le critère 4 (plus d'arrêt forcé) se vérifie au déploiem
 
 ## Revue
 
-Tour 1 : …
+Tour 1 (relecteur neuf, Sonnet) : **vert**, aucun bloquant. Remarques : le test attendait 0,2 s après l'annonce,
+imprimée avant la pose du gestionnaire (faux échec possible sur machine lente) → acceptée : l'annonce est imprimée
+après `_install_stop_handler()`, plus d'attente dans le test. Fenêtre de quelques ms entre `ctl.start()` et la pose
+du gestionnaire (SIGTERM ignoré en PID 1, comme avant) et second SIGTERM pendant `ctl.stop()` (fil démon, sortie
+propre) : sans conséquence, non traitées.
 
 ## Suites
 
@@ -72,5 +76,5 @@ Aucune.
 
 ## Promotion (à la livraison)
 
-- [ ] pièges → PITFALLS (entrée « PID 1 » complétée : les trois services)
-- [ ] statut « livré » ici et dans l'index
+- [x] pièges → PITFALLS (entrée « PID 1 » complétée : les trois services)
+- [x] statut « livré » ici et dans l'index
