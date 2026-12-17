@@ -115,6 +115,21 @@ def _tls_context() -> ssl.SSLContext | None:
     return ctx
 
 
+def _install_stop_handler() -> None:
+    """docker stop (SIGTERM) : sortie propre. Python en PID 1 ignore SIGTERM sans gestionnaire : Docker attendait
+    10 s puis tuait le serveur (note 2026-12-17-courrier-arret-propre). SystemExit levé dans le fil principal, qui
+    dort : le `finally` de `serve` appelle `ctl.stop()` (pas `os._exit`, qui le sauterait)."""
+    import signal
+    import threading
+
+    def stop(*_):
+        print("[mail] arrêt demandé", file=sys.stderr, flush=True)
+        raise SystemExit(0)
+
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, stop)
+
+
 def serve(host: str = "0.0.0.0", port: int = 2525) -> None:
     from aiosmtpd.controller import Controller
     from aiosmtpd.smtp import SMTP
@@ -134,6 +149,7 @@ def serve(host: str = "0.0.0.0", port: int = 2525) -> None:
     ctl.start()
     print(f"[mail] SMTP sur {host}:{port} pour @{config.MAIL_DOMAIN}, {tls}", file=sys.stderr, flush=True)
     try:
+        _install_stop_handler()   # dans le try : un SIGTERM passe toujours par ctl.stop()
         while True:
             time.sleep(3600)
     finally:
