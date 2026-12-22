@@ -109,5 +109,13 @@ check_prod || fail "les contrôles après déploiement ne passent pas"
 step "Voisins du VPS (CONVENTIONS §9)"
 remote "DOCKER='sudo docker' python3 scripts/check_conventions.py neighbors /tmp/cop31-voisins-avant.json" \
   || fail "un autre service du VPS ne tourne plus (ou est unhealthy) après ce déploiement"
+
+# Chaque construction laisse du cache sur le disque partagé (#41). Seulement le cache inutilisé depuis 7 jours : jamais
+# les images (:previous sert au retour arrière) ni les volumes. Un échec ici n'annule pas un déploiement réussi.
+step "Purge du cache de construction de plus de 7 jours"
+remote "echo \"  avant : \$(df -h / | awk 'NR==2 {print \$4 \" libres, \" \$5 \" utilisés\"}')\"; \
+  sudo docker builder prune -f --filter until=168h | tail -1; s=\${PIPESTATUS[0]}; \
+  echo \"  après : \$(df -h / | awk 'NR==2 {print \$4 \" libres, \" \$5 \" utilisés\"}')\"; exit \$s" \
+  || red "  purge du cache impossible (déploiement réussi quand même)"
 green ""
 green "✔ $SHA en production ($URL)"

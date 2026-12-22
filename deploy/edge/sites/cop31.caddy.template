@@ -10,7 +10,10 @@ __DOMAIN__ {
 		Referrer-Policy "no-referrer"
 	}
 	# Journal d'accès sans secrets ni IP complètes (même règle que src/cop_corpus/logs.py) : jeton MCP, lien de
-	# connexion et codes d'invitation masqués dans le chemin ; IP tronquée ; cookies et en-têtes d'auth retirés.
+	# connexion et codes d'invitation masqués dans le chemin ; IP tronquée ; AUCUN en-tête (ils peuvent porter une IP,
+	# un jeton ou un lien), sauf le User-Agent, ajouté à part (champ `user_agent`). Lignes courtes exprès : le journal
+	# du proxy commun n'a pas de rotation (4,8 Go le 22/12/2026, #41).
+	log_append user_agent {http.request.header.User-Agent}
 	log {
 		output stdout
 		format filter {
@@ -25,10 +28,9 @@ __DOMAIN__ {
 					ipv4 24
 					ipv6 48
 				}
-				request>headers>Cookie delete
-				request>headers>Authorization delete
-				request>headers>X-Forwarded-For delete
-				resp_headers>Set-Cookie delete
+				request>headers delete
+				resp_headers delete
+				request>tls delete
 			}
 		}
 	}

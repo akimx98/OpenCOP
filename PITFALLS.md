@@ -41,6 +41,13 @@ incident ou chaque constat bloquant de revue ; on n'en retire que si le code ren
 - **`docker compose up --build worker` tue les `docker compose exec` en cours dans ce conteneur** (calcul
   d'embeddings, réindexation). → Expériences risquées dans un conteneur jetable : `docker compose run --rm --no-deps`.
 
+- **Un conteneur sans `max-size` a un journal sans fin** : celui du proxy commun pesait 4,8 Go (disque à 94 %, 22/12/2026,
+  #41), alors qu'on accusait le cache de construction. → Disque qui monte : chercher d'abord les gros fichiers modifiés
+  récemment (`find / -xdev -mmin -2880 -size +15M`), puis `docker inspect` (LogConfig).
+- **Le filtre `log` d'un site Caddy ne couvre que les accès** : les erreurs (`http.log.error`, 502) partent dans le journal
+  par défaut, chemin et IP en clair (#42). Un filtre par liste de retraits laisse passer tout en-tête imprévu : retirer
+  tous les en-têtes, ajouter à part ceux qu'on garde (`log_append`).
+
 ## Mémoire
 
 - **Mesurer la mémoire anonyme** (`/sys/fs/cgroup/memory.stat` : `anon`), pas `docker stats` (inclut le cache).
