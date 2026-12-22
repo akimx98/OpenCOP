@@ -71,5 +71,5 @@ signalé dans #16 et #32.
 
 ## Suites
 
-#41 : rotation et vidage du journal existant (accord d'Akim). #42 : journal d'erreurs du proxy non filtré, et chaîne de
+#41 : rotation et vidage du journal, faits le 22/12 avec l'accord d'Akim (dépôt `mcp-edge`). #42 : journal d'erreurs du proxy non filtré, et chaîne de
 requête (`?q=`) à masquer dans les deux journaux.
