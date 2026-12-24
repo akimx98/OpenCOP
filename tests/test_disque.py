@@ -57,3 +57,14 @@ def test_journal_court_et_sans_secret():
     assert re.findall(r"log_append .*", champs) == ["log_append user_agent {http.request.header.User-Agent}"]
     for masque in ("request>uri regexp", "request>remote_ip ip_mask", "request>client_ip ip_mask"):
         assert masque in champs
+
+
+def test_journal_masque_jetons_et_recherches():
+    """Applique la vraie expression de la route (syntaxe commune à Go et Python) à des chemins à secret."""
+    motif, remplace = re.search(r'request>uri regexp "(.+?)" "(.+?)"', _code(ROUTE)).groups()
+    masque = lambda uri: re.sub(motif, lambda m: remplace.replace("$1", m.group(1) or ""), uri)   # noqa: E731
+    assert masque("/u/SECRET/mcp?q=SECRET") == "/u/***/mcp***"
+    assert masque("/ask?q=SECRET&lang=fr") == "/ask***"
+    for debut in ("entrer", "login", "join", "rejoindre"):
+        assert masque(f"/{debut}/SECRET") == f"/{debut}/***"
+    assert masque("/database/negotiations/mitigation") == "/database/negotiations/mitigation"

@@ -15,8 +15,17 @@ import re
 SECRET_PATH = re.compile(r"/(u|entrer|login|join|rejoindre)/[^/?\s\"]+")
 
 
+# Chaîne de requête : elle porte les recherches des visiteurs (?q=…), jamais journalisées (#42).
+QUERY = re.compile(r"\?[^\s\"]*")
+
+
 def redact(text: str) -> str:
     return SECRET_PATH.sub(lambda m: f"/{m.group(1)}/***", text)
+
+
+def redact_url(text: str) -> str:
+    """Chemin d'une requête : secrets masqués et chaîne de requête retirée."""
+    return QUERY.sub("?***", redact(text))
 
 
 def mask_ip(value: str) -> str:
@@ -42,7 +51,7 @@ class RedactFilter(logging.Filter):
         if isinstance(args, tuple) and args:
             out = list(args)
             out[0] = mask_ip(str(out[0]))
-            out = [redact(a) if isinstance(a, str) else a for a in out]
+            out = [redact_url(a) if isinstance(a, str) else a for a in out]
             record.args = tuple(out)
         elif isinstance(record.msg, str):
             record.msg = redact(record.msg)

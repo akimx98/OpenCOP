@@ -47,6 +47,15 @@ def test_access_log_hides_tokens_and_ips():
     assert "redact" in cfg["handlers"]["access"]["filters"]
 
 
+def test_access_log_hides_searches():
+    """Les recherches des visiteurs (?q=…) n'entrent pas dans le journal d'accès (#42)."""
+    from cop_corpus import logs
+    rec = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+                            ("203.0.113.57:51234", "GET", "/ask?q=recherche%20privee&lang=fr", "1.1", 200), None)
+    logs.RedactFilter().filter(rec)
+    assert rec.getMessage() == '203.0.113.0 - "GET /ask?*** HTTP/1.1" 200'
+
+
 def test_smtp_log_hides_peer_ip():
     """aiosmtpd écrit session.peer ((ip, port)) en argument de ses messages : tronqué par logs.PeerFilter."""
     import io

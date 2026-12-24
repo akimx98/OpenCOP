@@ -10,16 +10,17 @@ __DOMAIN__ {
 		Referrer-Policy "no-referrer"
 	}
 	# Journal d'accès sans secrets ni IP complètes (même règle que src/cop_corpus/logs.py) : jeton MCP, lien de
-	# connexion et codes d'invitation masqués dans le chemin ; IP tronquée ; AUCUN en-tête (ils peuvent porter une IP,
-	# un jeton ou un lien), sauf le User-Agent, ajouté à part (champ `user_agent`). Lignes courtes exprès : le journal
-	# du proxy commun n'a pas de rotation (4,8 Go le 22/12/2026, #41).
+	# connexion et codes d'invitation masqués dans le chemin ; chaîne de requête masquée (elle porte les recherches des
+	# visiteurs, #42) ; IP tronquée ; AUCUN en-tête (ils peuvent porter une IP, un jeton ou un lien), sauf le
+	# User-Agent, ajouté à part (champ `user_agent`). Les erreurs du proxy ne passent pas par ce filtre : elles vont au
+	# journal par défaut, filtré dans le Caddyfile commun (dépôt mcp-edge).
 	log_append user_agent {http.request.header.User-Agent}
 	log {
 		output stdout
 		format filter {
 			wrap console
 			fields {
-				request>uri regexp "^/(u|entrer|login|join|rejoindre)/[^/?]+" "/$1/***"
+				request>uri regexp "(/(?:u|entrer|login|join|rejoindre)/)[^/?]+|\?.*" "$1***"
 				request>remote_ip ip_mask {
 					ipv4 24
 					ipv6 48
